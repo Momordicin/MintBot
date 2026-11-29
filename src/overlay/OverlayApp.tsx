@@ -69,7 +69,6 @@ export function OverlayApp() {
   const [file, setFile] = useState<string | null>(null)
   const [isLocked, setIsLocked] = useState(false)
   const [currentForm, setCurrentForm] = useState<PortraitFormName>('pixel')
-  const [transitionStepKey, setTransitionStepKey] = useState('')
   const manifestRef = useRef<OverlayManifest | undefined>(undefined)
   const formRef = useRef<PortraitFormName>('pixel')
   const presetIdRef = useRef<string | null>(null)
@@ -256,12 +255,30 @@ export function OverlayApp() {
       return
     }
     const step = steps[index]
-    transitionStepsRef.current = steps
-    transitionStepIndexRef.current = index
-    transitionFileRef.current = step.file
-    setTransitionStepKey(`${transitionIdRef.current}-${index}`)
-    setFile(step.file)
-    transitionTimerRef.current = setTimeout(() => playTransitionStep(steps, index + 1), step.durationMs)
+    const transitionId = transitionIdRef.current
+    const id = characterIdRef.current
+    let decoded: Promise<void>
+    if (id === null) {
+      decoded = Promise.reject(new Error('no character'))
+    } else {
+      const image = new Image()
+      image.src = resolveAssetUrl(id, step.file)
+      decoded = image.decode()
+    }
+    decoded.then(
+      () => {
+        if (transitionId !== transitionIdRef.current) return
+        transitionStepsRef.current = steps
+        transitionStepIndexRef.current = index
+        transitionFileRef.current = step.file
+        setFile(step.file)
+        transitionTimerRef.current = setTimeout(() => playTransitionStep(steps, index + 1), step.durationMs)
+      },
+      () => {
+        if (transitionId !== transitionIdRef.current) return
+        playTransitionStep(steps, index + 1)
+      },
+    )
   }
 
   function endTransition() {
@@ -680,7 +697,6 @@ export function OverlayApp() {
     }
   }, [])
 
-  const imgKey = transitionFileRef.current !== null ? `transition-${transitionStepKey}` : 'portrait'
   const src = file && characterId ? resolveAssetUrl(characterId, file) : null
 
   if (collapsed) {
@@ -698,7 +714,6 @@ export function OverlayApp() {
     <div className={`overlay-root${isLocked ? ' overlay-root--locked' : ''}`}>
       {src && (
         <img
-          key={imgKey}
           className={`overlay-portrait${currentForm === 'pixel' ? ' overlay-portrait--pixel' : ''}`}
           src={src}
           alt=""
