@@ -498,6 +498,13 @@ function rebuildTrayMenu(): void {
       click: () => requestShowChat(),
     },
     {
+      label: i18n.t('打开设置'),
+      click: () => {
+        if (mainWindow && !mainWindow.isDestroyed() && mainWindow.isMinimized()) requestShowChat()
+        openSettingsWindow()
+      },
+    },
+    {
       label: i18n.t('退出'),
       click: () => {
         isQuitting = true
@@ -693,7 +700,7 @@ ipcMain.on('window:painted', event => {
   notifyChildWindowPainted(event.sender)
 })
 
-ipcMain.handle('open-settings-window', () => {
+function openSettingsWindow(): void {
   const requestedAt = Date.now()
   if (settingsWindow && !settingsWindow.isDestroyed()) {
     positionOnChatDisplay(settingsWindow)
@@ -717,7 +724,9 @@ ipcMain.handle('open-settings-window', () => {
   }
   settingsWindow = createSettingsWindow(requestedAt)
   applyIconFromCurrentPreset()
-})
+}
+
+ipcMain.handle('open-settings-window', () => openSettingsWindow())
 
 let overlayWindow: BrowserWindow | null = null
 let petHandleWindow: BrowserWindow | null = null

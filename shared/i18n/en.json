@@ -60,6 +60,7 @@
   "此次修改将在下次重新启用『{{name}}』时生效。": "This change will take effect the next time \"{{name}}\" is enabled.",
   "从未运行过": "Never run",
   "打开聊天窗口": "Open chat window",
+  "打开设置": "Open settings",
   "打开麦克风设置": "Open microphone settings",
   "待处理消息数：{{pending}}": "Pending messages: {{pending}}",
   "当前 {{current}}，可更新到 {{next}}": "Current version {{current}}. Update available: {{next}}",
