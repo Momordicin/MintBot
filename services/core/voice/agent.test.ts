@@ -1416,8 +1416,8 @@ describe('voice input toggle', () => {
   it('a failed speaker read releases the occupied mode', async () => {
     vi.useFakeTimers()
     await begin('off')
-    mocks.call.mockImplementationOnce(async () => {
-      throw new Error('down')
+    mocks.call.mockImplementation(async (_method: string, url: string) => {
+      if (url === '/v1/speaker') throw new Error('down')
     })
     const unreadable = await post('/voice/enroll/start')
     expect(unreadable.statusCode).toBe(503)
@@ -1579,10 +1579,81 @@ describe('hotwords reload', () => {
     mocks.supervisorOptions!.onState(state('restarting'))
     setHotwordsRole('role a/1')
     mocks.call.mockClear()
+    const hotwordCalls = () => mocks.call.mock.calls.filter(c => (c[1] as string).startsWith('/v1/hotwords/'))
     mocks.supervisorOptions!.onState(state('running'))
-    expect(mocks.call).toHaveBeenCalledTimes(1)
-    expect(mocks.call.mock.calls[0][1]).toContain('role=role%20a%2F1')
+    await vi.waitFor(() => expect(mocks.call).toHaveBeenCalledTimes(3))
+    expect(hotwordCalls()).toHaveLength(1)
+    expect(hotwordCalls()[0][1]).toContain('role=role%20a%2F1')
     mocks.supervisorOptions!.onState(state('running'))
-    expect(mocks.call).toHaveBeenCalledTimes(1)
+    await new Promise(resolve => setImmediate(resolve))
+    expect(mocks.call).toHaveBeenCalledTimes(3)
+  })
+})
+
+describe('voice files when the agent enters running', () => {
+  const state = (phase: string) => ({ phase, listening: true, restarts: 0 })
+  const defaults = path.resolve(process.cwd(), 'services', 'core', 'voice', 'defaults')
+  const listUrl = (endpoint: string, name: string) => `/v1/${endpoint}/reload?path=${encodeURIComponent(path.join(dataDir, name))}`
+  const listCalls = () => mocks.call.mock.calls.map(c => c[1] as string).filter(url => !url.startsWith('/v1/hotwords/'))
+
+  beforeEach(async () => {
+    dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mintbot-voice-test-'))
+    mocks.readVoiceInstallation.mockReset()
+    mocks.call.mockReset()
+    mocks.call.mockResolvedValue({})
+    mocks.supervisorOptions = null
+    resetListenMocks('listen')
+    mocks.readVoiceInstallation.mockResolvedValue({ version: '0.2.4' })
+    await startVoice(dataDir)
+  })
+
+  afterEach(async () => {
+    vi.restoreAllMocks()
+    await stopVoice()
+    fs.rmSync(dataDir, { recursive: true, force: true })
+  })
+
+  it('copies the default lists when missing, inserts the shared section, then reloads hotwords and both lists in order', async () => {
+    fs.writeFileSync(path.join(dataDir, 'hotwords.txt'), '# 甲 2026-11-10 id-a\n甲 | 假\n')
+    setHotwordsRole('id-a')
+    mocks.supervisorOptions!.onState(state('running'))
+    await vi.waitFor(() => expect(mocks.call).toHaveBeenCalledTimes(3))
+    for (const name of ['recognition-hotwords.txt', 'text-rules.txt']) {
+      expect(fs.readFileSync(path.join(dataDir, name))).toEqual(fs.readFileSync(path.join(defaults, name)))
+    }
+    const hotwords = fs.readFileSync(path.join(dataDir, 'hotwords.txt'), 'utf-8')
+    expect(hotwords.startsWith('# 所有角色共用\n')).toBe(true)
+    expect(hotwords.endsWith('\n# 甲 2026-11-10 id-a\n甲 | 假\n')).toBe(true)
+    expect(mocks.call.mock.calls.map(c => c[1])).toEqual([
+      `/v1/hotwords/reload?path=${encodeURIComponent(path.join(dataDir, 'hotwords.txt'))}&role=id-a`,
+      listUrl('recognition-hotwords', 'recognition-hotwords.txt'),
+      listUrl('text-rules', 'text-rules.txt'),
+    ])
+  })
+
+  it('leaves existing lists and an existing shared section untouched', async () => {
+    const files: Record<string, string> = {
+      'recognition-hotwords.txt': '自定义\n',
+      'text-rules.txt': '甲 = 乙\n',
+      'hotwords.txt': '# 所有角色共用\nClaude\n',
+    }
+    for (const [name, text] of Object.entries(files)) fs.writeFileSync(path.join(dataDir, name), text)
+    mocks.supervisorOptions!.onState(state('running'))
+    await vi.waitFor(() => expect(listCalls()).toHaveLength(2))
+    for (const [name, text] of Object.entries(files)) expect(fs.readFileSync(path.join(dataDir, name), 'utf-8')).toBe(text)
+  })
+
+  it.each([
+    { name: 'ignores 404 from an agent without the endpoints', status: 404, logged: false },
+    { name: 'logs other failures', status: 500, logged: true },
+  ])('$name', async ({ status, logged }) => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    mocks.call.mockImplementation(async (_method: string, url: string) => {
+      if (!url.startsWith('/v1/hotwords/')) throw Object.assign(new Error('agent error'), { status })
+    })
+    mocks.supervisorOptions!.onState(state('running'))
+    await vi.waitFor(() => expect(listCalls()).toHaveLength(2))
+    await new Promise(resolve => setImmediate(resolve))
+    expect(error).toHaveBeenCalledTimes(logged ? 2 : 0)
   })
 })

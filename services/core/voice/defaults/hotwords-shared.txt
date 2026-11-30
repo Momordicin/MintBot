@@ -1,0 +1,12 @@
+CapsWriter | Caps Rider
+Paraformer | performer 
+SenseVoice-small
+Fun-ASR-Nano | 放 ASR Nano
+Qwen3-ASR | 千问ASR | 千问3ASR
+Qwen3-TTS | 千问TTS | 千问3TTS
+Claude | 克劳德 | 克劳得 | cloud ~~~ weather | sky 
+Claude Code | cloud cold | cloud code
+我家鸽鸽
+config_client.py | config_client 点 py | config_client
+config_server.py | config_server 点 py | config_server
+Llama.cpp | 拉马点 CPP

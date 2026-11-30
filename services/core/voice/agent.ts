@@ -1,6 +1,6 @@
 // services/core/voice/agent.ts — 托管语音输入进程：转写结果和声音事件追加到本地记录，聆听模式和自由测试按主人、标签、字数计算打印文字，聆听模式累积为待放入聊天输入框的文字
 // 用法：index.ts 的 start() 调 startVoice()，session/index.ts 的 loadSession 调 setHotwordsRole()，roleConfig/collect.ts 调 reloadHotwords()，SIGINT/SIGTERM 时调 stopVoice()；voice/routes.ts 调 takePending() / setInputMode()；tts/narration.ts 调 setPlaybackListener() / playClip() / stopPlayback()，tts/routes.ts 调 getPlaybackSupported() / getVoiceStatus()；聆听模式有新文字时 broadcastEvent('voice-pending')，转写模式 broadcastEvent('voice-type', { text })
-// 对应文件：services/core/voice/install.ts / services/core/voice/routes.ts / services/core/tts/narration.ts / services/core/tts/routes.ts / services/core/events/broadcast.ts / services/core/voice/agent.test.ts
+// 对应文件：services/core/voice/install.ts / services/core/voice/routes.ts / services/core/tts/narration.ts / services/core/tts/routes.ts / services/core/events/broadcast.ts / services/core/roleConfig/hotwords.ts / services/core/voice/defaults/recognition-hotwords.txt / services/core/voice/defaults/text-rules.txt / services/core/voice/defaults/hotwords-shared.txt / services/core/voice/agent.test.ts
 import fs from 'fs'
 import path from 'path'
 import {
@@ -17,6 +17,7 @@ import { ERROR_CODES, type ErrorCode } from '../../../shared/errorCodes.js'
 import type { VoiceInputMode } from '../../../shared/voiceInputMode.js'
 import { getVoiceInputMode, setVoiceInputMode } from '../config/index.js'
 import { broadcastEvent } from '../events/broadcast.js'
+import { ensureSharedSection } from '../roleConfig/hotwords.js'
 import {
   fetchRemoteManifestInfo,
   installVoice,
@@ -27,6 +28,7 @@ import {
 } from './install.js'
 
 export const VOICE_DATA_DIR = path.resolve(process.cwd(), 'data', 'voice')
+const VOICE_DEFAULTS_DIR = path.resolve(process.cwd(), 'services', 'core', 'voice', 'defaults')
 
 const MODE_TIMEOUT_MS = 10 * 60 * 1000
 const MIN_COMMIT_UTTERANCES = 5
@@ -686,7 +688,7 @@ export async function startVoice(dataDir: string = VOICE_DATA_DIR): Promise<void
       const becameRunning = latestState?.phase !== 'running' && state.phase === 'running'
       if (latestState?.phase === 'running' && state.phase !== 'running') leaveRunning()
       latestState = state
-      if (becameRunning) reloadHotwords().catch(() => {})
+      if (becameRunning) onAgentRunning().catch(() => {})
       if (state.phase !== 'running' && mode === 'enrolling') {
         endMode()
         return
@@ -765,6 +767,41 @@ export async function reloadHotwords(): Promise<'sent' | 'deferred'> {
     throw err
   }
   return 'sent'
+}
+
+function copyDefaultLists(): void {
+  for (const name of ['recognition-hotwords.txt', 'text-rules.txt']) {
+    try {
+      fs.copyFileSync(path.join(VOICE_DEFAULTS_DIR, name), path.join(voiceDataDir, name), fs.constants.COPYFILE_EXCL)
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'EEXIST') console.error(`[Voice] 默认文件 ${name} 复制失败`, err)
+    }
+  }
+}
+
+async function reloadVoiceList(current: VoiceAgentSupervisor, endpoint: string, fileName: string, label: string): Promise<void> {
+  if (supervisor !== current || latestState?.phase !== 'running') return
+  try {
+    await current.call('POST', `/v1/${endpoint}/reload?path=${encodeURIComponent(path.join(voiceDataDir, fileName))}`)
+  } catch (err) {
+    if ((err as { status?: unknown }).status === 404) return
+    console.error(`[Voice] ${label}重新载入失败`, err)
+  }
+}
+
+async function onAgentRunning(): Promise<void> {
+  const current = supervisor
+  if (!current) return
+  try {
+    await ensureSharedSection(fs.readFileSync(path.join(VOICE_DEFAULTS_DIR, 'hotwords-shared.txt'), 'utf-8'))
+  } catch (err) {
+    if (supervisor === current) console.error('[Voice] 错写表公用段写入失败', err)
+  }
+  if (supervisor !== current) return
+  copyDefaultLists()
+  await reloadHotwords().catch(() => {})
+  await reloadVoiceList(current, 'recognition-hotwords', 'recognition-hotwords.txt', '识别热词表')
+  await reloadVoiceList(current, 'text-rules', 'text-rules.txt', '文字规则表')
 }
 
 export function setHotwordsRole(presetId: string): void {

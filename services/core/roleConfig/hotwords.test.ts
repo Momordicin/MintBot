@@ -1,11 +1,15 @@
-// services/core/roleConfig/hotwords.test.ts — 错写表的段生成、按角色编号覆盖、完整性判断的测试（只测字符串）
-// 用法：pnpm test；mock voice/agent.js
+// services/core/roleConfig/hotwords.test.ts — 错写表的段生成、按角色编号覆盖、所有角色共用段插入、完整性判断，以及写文件排队与编码检查的测试
+// 用法：pnpm test；mock voice/agent.js，文件读写的用例只写系统临时目录
 // 对应文件：services/core/roleConfig/hotwords.ts
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import fs from 'fs'
+import os from 'os'
+import path from 'path'
 
-vi.mock('../voice/agent.js', () => ({ hotwordsPath: () => '' }))
+const file = vi.hoisted(() => ({ path: '' }))
+vi.mock('../voice/agent.js', () => ({ hotwordsPath: () => file.path }))
 
-import { buildSection, isComplete, upsertSection } from './hotwords.js'
+import { buildSection, ensureSharedSection, insertSharedSection, isComplete, saveHotwordsSection, upsertSection } from './hotwords.js'
 
 describe('buildSection', () => {
   const cases: { title: string; entries: { name: string; misspellings: string[] }[]; expected: string[] }[] = [
@@ -51,5 +55,80 @@ describe('isComplete', () => {
 
   it.each(cases)('$title', ({ id, names, expected }) => {
     expect(isComplete(text, id, names)).toBe(expected)
+  })
+})
+
+describe('insertSharedSection', () => {
+  const shared = 'CapsWriter | Caps Rider\r\nClaude | 克劳德 | cloud ~~~ weather | sky \r\n'
+  const inserted = '# 所有角色共用\nCapsWriter | Caps Rider\nClaude | 克劳德 | cloud ~~~ weather | sky \n'
+  const cases: { title: string; text: string; expected: string }[] = [
+    { title: '空文件写入标题行和公用错写', text: '', expected: inserted },
+    {
+      title: '没有标题行时插入到最前面，原有内容一字不改',
+      text: '前言\r\n# 甲 2026-11-10 id-a\r\n甲 | 假',
+      expected: `${inserted}前言\r\n# 甲 2026-11-10 id-a\r\n甲 | 假`,
+    },
+    {
+      title: '已有标题行时不动，删掉的公用错写不补回',
+      text: '# 甲 2026-11-10 id-a\n甲\n# 所有角色共用\nClaude | 克劳德\n',
+      expected: '# 甲 2026-11-10 id-a\n甲\n# 所有角色共用\nClaude | 克劳德\n',
+    },
+  ]
+
+  it.each(cases)('$title', ({ text, expected }) => {
+    expect(insertSharedSection(text, shared)).toBe(expected)
+  })
+})
+
+describe('hotwords.txt writes', () => {
+  let dir: string
+
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mintbot-hotwords-test-'))
+    file.path = path.join(dir, 'hotwords.txt')
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+    fs.rmSync(dir, { recursive: true, force: true })
+  })
+
+  it('runs the shared section insert and section saves one after another', async () => {
+    fs.writeFileSync(file.path, '# 甲 2026-11-10 id-a\n甲\n')
+    await Promise.all([
+      saveHotwordsSection('乙', 'id-b', [{ name: '乙', misspellings: [] }]),
+      ensureSharedSection('Claude | 克劳德\n'),
+      saveHotwordsSection('丙', 'id-c', [{ name: '丙', misspellings: [] }]),
+    ])
+    const lines = fs.readFileSync(file.path, 'utf-8').split('\n')
+    expect(lines.slice(0, 2)).toEqual(['# 所有角色共用', 'Claude | 克劳德'])
+    for (const id of ['id-a', 'id-b', 'id-c']) expect(lines.some(line => line.startsWith('# ') && line.endsWith(` ${id}`))).toBe(true)
+  })
+
+  it('keeps running queued writes after one fails', async () => {
+    vi.spyOn(fs.promises, 'readFile').mockRejectedValueOnce(Object.assign(new Error('busy'), { code: 'EBUSY' }))
+    const failed = saveHotwordsSection('甲', 'id-a', [{ name: '甲', misspellings: [] }])
+    const saved = saveHotwordsSection('乙', 'id-b', [{ name: '乙', misspellings: [] }])
+    await expect(failed).rejects.toThrow('busy')
+    await saved
+    expect(fs.readFileSync(file.path, 'utf-8')).toMatch(/^# 乙 \S+ id-b\n乙\n$/)
+  })
+
+  const encodings: { title: string; bytes: Buffer; expected: Buffer | null }[] = [
+    { title: 'GBK 文件不改写并记错误', bytes: Buffer.from([0x23, 0x20, 0xbc, 0xd7, 0x0a]), expected: null },
+    { title: 'UTF-16 文件不改写并记错误', bytes: Buffer.from('\ufeff# 甲\n', 'utf16le'), expected: null },
+    {
+      title: '带 BOM 的 UTF-8 文件保留 BOM，公用段插在 BOM 之后',
+      bytes: Buffer.from('\ufeff# 甲 2026-11-10 id-a\n', 'utf-8'),
+      expected: Buffer.from('\ufeff# 所有角色共用\nClaude\n# 甲 2026-11-10 id-a\n', 'utf-8'),
+    },
+  ]
+
+  it.each(encodings)('$title', async ({ bytes, expected }) => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    fs.writeFileSync(file.path, bytes)
+    await ensureSharedSection('Claude\n')
+    expect(fs.readFileSync(file.path)).toEqual(expected ?? bytes)
+    expect(error).toHaveBeenCalledTimes(expected ? 0 : 1)
   })
 })

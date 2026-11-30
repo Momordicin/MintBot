@@ -1,5 +1,5 @@
-// services/core/roleConfig/hotwords.ts — 语音错写表（hotwords.txt）的生成、按角色编号覆盖一段、判断某角色是否配置完整，以及读写这个文件
-// 用法：roleConfig/collect.ts 调 saveHotwordsSection(presetName, presetId, entries)；routes/roleConfig.ts 调 readHotwords() 与 isComplete(text, presetId, names)
+// services/core/roleConfig/hotwords.ts — 语音错写表（hotwords.txt）的生成、按角色编号覆盖一段、在最前面插入所有角色共用段、判断某角色是否配置完整，以及读写这个文件
+// 用法：roleConfig/collect.ts 调 saveHotwordsSection(presetName, presetId, entries)；routes/roleConfig.ts 调 readHotwords() 与 isComplete(text, presetId, names)；voice/agent.ts 调 ensureSharedSection(sharedEntries)
 // 对应文件：services/core/roleConfig/collect.ts / services/core/routes/roleConfig.ts / services/core/voice/agent.ts / services/core/roleConfig/hotwords.test.ts
 import fs from 'fs'
 import { hotwordsPath } from '../voice/agent.js'
@@ -54,6 +54,13 @@ export function upsertSection(fileText: string, presetId: string, section: strin
   return lines.join('\n') + '\n'
 }
 
+const SHARED_SECTION_HEADER = '# 所有角色共用'
+
+export function insertSharedSection(fileText: string, sharedEntries: string): string {
+  if (splitLines(fileText).some(line => line.trim() === SHARED_SECTION_HEADER)) return fileText
+  return [SHARED_SECTION_HEADER, ...splitLines(sharedEntries)].join('\n') + '\n' + fileText
+}
+
 export function isComplete(fileText: string, presetId: string, names: string[]): boolean {
   const lines = splitLines(fileText)
   const found = findSection(lines, presetId)
@@ -77,10 +84,46 @@ export async function readHotwords(): Promise<string> {
   }
 }
 
-export async function saveHotwordsSection(presetName: string, presetId: string, entries: HotwordEntry[]): Promise<void> {
+let fileQueue: Promise<unknown> = Promise.resolve()
+
+function queued<T>(task: () => Promise<T>): Promise<T> {
+  const run = fileQueue.then(task, task)
+  fileQueue = run.catch(() => {})
+  return run
+}
+
+async function writeHotwords(text: string): Promise<void> {
   const target = hotwordsPath()
-  const next = upsertSection(await readHotwords(), presetId, buildSection(presetName, localDate(), presetId, entries))
   const temp = `${target}.tmp`
-  await fs.promises.writeFile(temp, next, 'utf-8')
+  await fs.promises.writeFile(temp, text, 'utf-8')
   await fs.promises.rename(temp, target)
+}
+
+export function saveHotwordsSection(presetName: string, presetId: string, entries: HotwordEntry[]): Promise<void> {
+  return queued(async () => {
+    await writeHotwords(upsertSection(await readHotwords(), presetId, buildSection(presetName, localDate(), presetId, entries)))
+  })
+}
+
+export function ensureSharedSection(sharedEntries: string): Promise<void> {
+  return queued(async () => {
+    let bytes: Buffer
+    try {
+      bytes = await fs.promises.readFile(hotwordsPath())
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err
+      bytes = Buffer.alloc(0)
+    }
+    let current: string
+    try {
+      current = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+    } catch (err) {
+      console.error(`[Voice] 错写表 ${hotwordsPath()} 不是 UTF-8，未插入所有角色共用段`, err)
+      return
+    }
+    const next = insertSharedSection(current, sharedEntries)
+    if (next === current) return
+    const bom = bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf
+    await writeHotwords((bom ? '\ufeff' : '') + next)
+  })
 }

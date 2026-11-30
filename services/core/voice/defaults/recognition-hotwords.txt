@@ -1,0 +1,187 @@
+# MintBot 识别热词表默认内容：每行一个热词，# 开头的行为注释
+# 来源：CapsWriter-Offline（https://github.com/HaujetZhao/CapsWriter-Offline），MIT License，Copyright (c) 2026 Haujet Zhao
+# 取自提交 1fe334c 与 84912d5 的 hot.txt
+
+# v2.3 hot.txt（提交 1fe334c）“英文热词”段，字母数大于 3 的条目
+Sonnet
+Opus
+Antigravity
+VS Code
+Alibaba
+Paraformer
+SenseVoice
+CosyVoice
+FunASR
+FunASR-nano
+ModelScope
+Apple
+Apple Watch
+Apple Vision
+iPhone
+iPad
+iMac
+MacBook
+iCloud
+Siri
+Hey Siri
+Samsung
+Android
+Google
+Micro-USB
+Mini-USB
+Type-C
+HDMI
+Readme
+SpaceX
+StarShip
+Falcon
+Raptor
+Merlin
+Transformer
+China
+Chinese
+England
+English
+America
+American
+Germany
+German
+Russia
+Russian
+Australia
+Australian
+French
+Japan
+Japanese
+Korea
+Korean
+Adobe
+After Effects
+Airbnb
+Amazon
+Audition
+AutoCAD
+Anthropic
+Bandizip
+BIOS
+Blender
+CameraRAW
+CD-ROM
+Cisco
+Clash
+Creative Cloud
+Cubase
+ChatGPT
+CapsWriter
+CapsWriter-Offline
+Claude
+Claude Code
+Dell
+Dolby
+Dropbox
+Directory OPUS
+Edge
+Epic
+Evernote
+Excel
+EXIF
+Facebook
+Figma
+Final Cut Pro
+Firefox
+GitHub
+Google Docs
+Google Drive
+Google Sheets
+Google Slides
+Illustrator
+InDesign
+Instagram
+Intel
+Java
+JavaScript
+Kotlin
+Lightroom
+LinkedIn
+Linux
+Logic Pro
+Maya
+Microsoft
+Markdown
+NASA
+Netflix
+Notepad
+Notion
+NVIDIA
+OneNote
+OpenAI
+Oracle
+Outlook
+Photoshop
+Pinterest
+PowerPoint
+PowerShell
+Premiere Pro
+Pro Tools
+Python
+Reddit
+Ruby
+Rust
+Sketch
+Skype
+Slack
+Snapchat
+SolidWorks
+Steam
+Teams
+Telegram
+Tencent
+TikTok
+Trello
+Twitter
+TypeScript
+Uber
+UEFI
+UNESCO
+UNICEF
+VRChat
+WeChat
+WhatsApp
+WiFi
+Windows
+WinRAR
+Word
+WordPress
+Xbox
+YouTube
+Zoom
+
+# 现行 hot.txt（提交 84912d5）“专业术语”段，只取每行 | 前的词
+CUDA
+PyTorch
+TensorRT
+DirectML
+TensorFlow
+
+# 科技公司：v2.3 hot.txt（提交 1fe334c）“股票/公司”段
+科大讯飞
+中兴通讯
+中国软件
+四川长虹
+
+# AI 公司
+DeepSeek
+智谱
+月之暗面
+Kimi
+MiniMax
+阶跃星辰
+百川智能
+零一万物
+通义千问
+Qwen
+豆包
+Mistral
+xAI
+Hugging Face
+Google DeepMind
