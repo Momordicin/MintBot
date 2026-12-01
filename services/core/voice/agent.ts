@@ -152,6 +152,7 @@ let enrollBaseline: { enrolled: boolean; utterances: number } | null = null
 let currentDeviceName: string | null = null
 let playbackSupported: boolean | null = null
 let playbackListener: PlaybackListener | null = null
+let agentRunningTask: Promise<void> | null = null
 
 export function setPlaybackListener(listener: PlaybackListener | null): void {
   playbackListener = listener
@@ -688,7 +689,12 @@ export async function startVoice(dataDir: string = VOICE_DATA_DIR): Promise<void
       const becameRunning = latestState?.phase !== 'running' && state.phase === 'running'
       if (latestState?.phase === 'running' && state.phase !== 'running') leaveRunning()
       latestState = state
-      if (becameRunning) onAgentRunning().catch(() => {})
+      if (becameRunning) {
+        const task: Promise<void> = onAgentRunning().catch(() => {}).finally(() => {
+          if (agentRunningTask === task) agentRunningTask = null
+        })
+        agentRunningTask = task
+      }
       if (state.phase !== 'running' && mode === 'enrolling') {
         endMode()
         return
@@ -821,12 +827,15 @@ export async function cancelInstallForShutdown(): Promise<void> {
 
 export async function stopVoice(): Promise<void> {
   const current = supervisor
+  const running = agentRunningTask
   supervisor = null
   resetState()
-  if (!current) return
-  try {
-    await current.stop()
-  } catch (err) {
-    console.error('[Voice] Failed to stop voice agent:', err)
+  if (current) {
+    try {
+      await current.stop()
+    } catch (err) {
+      console.error('[Voice] Failed to stop voice agent:', err)
+    }
   }
+  await running
 }

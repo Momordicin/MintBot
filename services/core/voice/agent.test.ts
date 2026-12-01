@@ -1643,6 +1643,14 @@ describe('voice files when the agent enters running', () => {
     for (const [name, text] of Object.entries(files)) expect(fs.readFileSync(path.join(dataDir, name), 'utf-8')).toBe(text)
   })
 
+  it('stopVoice returns only after the in-flight shared-section write has finished', async () => {
+    mocks.supervisorOptions!.onState(state('running'))
+    await stopVoice()
+    expect(fs.readdirSync(dataDir).filter(name => name.endsWith('.tmp'))).toEqual([])
+    expect(fs.readFileSync(path.join(dataDir, 'hotwords.txt'), 'utf-8').startsWith('# 所有角色共用\n')).toBe(true)
+    expect(listCalls()).toEqual([])
+  })
+
   it.each([
     { name: 'ignores 404 from an agent without the endpoints', status: 404, logged: false },
     { name: 'logs other failures', status: 500, logged: true },
