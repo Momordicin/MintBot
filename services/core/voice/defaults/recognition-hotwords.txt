@@ -185,3 +185,7 @@ Mistral
 xAI
 Hugging Face
 Google DeepMind
+# 本项目相关
+MintBot
+mintbot-voice-agent
+mintbot-weather
