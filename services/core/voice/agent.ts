@@ -682,6 +682,7 @@ export async function startVoice(dataDir: string = VOICE_DATA_DIR): Promise<void
   supervisor = new VoiceAgentSupervisor({
     installation,
     listen: inputMode !== 'off',
+    listenRetryMs: 2000,
     voiceprintPath: path.join(dataDir, 'owner.voiceprint.json'),
     args: ['--hotwords', hotwordsPath()],
     onEvent: handleEvent,
