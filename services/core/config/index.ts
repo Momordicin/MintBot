@@ -57,7 +57,7 @@ const DEFAULT_MEMORY_CONFIG: MemoryConfig = {
   },
   contextBudget: {
     total: 8000,
-    systemPrompt: 1000,
+    systemPrompt: 2000,
     summary: 1500,
     rag: 2000,
     recentMessages: 3000,
