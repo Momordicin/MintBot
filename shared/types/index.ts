@@ -215,3 +215,50 @@ export interface CompletionOptions {
   // 因此只有 chat.ts 的对话链路显式传 true，其余调用方默认关闭
   jsonMode?: boolean
 }
+
+export type PersonaConfigStep = 'search' | 'fetch' | 'archive' | 'generate' | 'compress' | 'verify'
+
+export type PersonaConfigStepState = 'start' | 'done' | 'failed'
+
+export interface PersonaConfigRunEvent {
+  runId: string
+  limit: number
+}
+
+export interface PersonaConfigStepEvent {
+  step: PersonaConfigStep
+  state: PersonaConfigStepState
+  progress?: { done: number; total: number }
+  overBy?: number | null
+}
+
+export interface PersonaConfigFailedEvent {
+  step: PersonaConfigStep
+  reason: string
+  runId: string
+  noSources: boolean
+}
+
+export interface PersonaConfigSource {
+  title: string
+  url: string
+  excerpt: string
+}
+
+export interface PersonaConfigSentence {
+  index: number
+  section: string | null
+  text: string
+  start: number
+  end: number
+  basis: 'facts' | 'persona' | 'rules'
+  facts: { text: string; sources: PersonaConfigSource[] }[]
+}
+
+export interface PersonaConfigResult {
+  runId: string
+  limit: number
+  persona: string
+  sentences: PersonaConfigSentence[]
+  stats: { pages: number; conflicts: number; removed: number; overBy: number | null }
+}

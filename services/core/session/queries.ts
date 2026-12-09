@@ -138,6 +138,42 @@ export function updatePresetSystemPrompt(presetId: string, systemPrompt: string)
     .run(systemPrompt, Date.now(), presetId)
 }
 
+export type PersonaVersionSource = 'manual' | 'autoconfig' | 'restore'
+
+export interface PersonaVersion {
+  id: number
+  createdAt: number
+  source: PersonaVersionSource
+  systemPrompt: string
+}
+
+export function listPersonaVersions(presetId: string): PersonaVersion[] {
+  return db.prepare(`
+    SELECT id, createdAt, source, systemPrompt FROM PersonaVersions
+    WHERE presetId = ?
+    ORDER BY createdAt DESC, id DESC
+  `).all(presetId) as PersonaVersion[]
+}
+
+export function getPersonaVersion(presetId: string, id: number): PersonaVersion | undefined {
+  return db.prepare(`SELECT id, createdAt, source, systemPrompt FROM PersonaVersions WHERE presetId = ? AND id = ?`)
+    .get(presetId, id) as PersonaVersion | undefined
+}
+
+export function deletePersonaVersion(presetId: string, id: number): boolean {
+  return db.prepare(`DELETE FROM PersonaVersions WHERE presetId = ? AND id = ?`).run(presetId, id).changes > 0
+}
+
+export function replacePresetSystemPrompt(presetId: string, newText: string, source: PersonaVersionSource): void {
+  db.transaction(() => {
+    const row = db.prepare(`SELECT systemPrompt FROM Presets WHERE presetId = ?`).get(presetId) as { systemPrompt: string } | undefined
+    if (!row || row.systemPrompt === newText) return
+    db.prepare(`INSERT INTO PersonaVersions (presetId, systemPrompt, source, createdAt) VALUES (?, ?, ?, ?)`)
+      .run(presetId, row.systemPrompt, source, Date.now())
+    updatePresetSystemPrompt(presetId, newText)
+  })()
+}
+
 export function updatePresetAddressForms(presetId: string, addressForms: string[]): void {
   db.prepare(`UPDATE Presets SET addressForms = ?, updatedAt = ? WHERE presetId = ?`)
     .run(JSON.stringify(addressForms), Date.now(), presetId)
@@ -775,6 +811,7 @@ export function deletePresetWithData(presetId: string): void {
     }
 
     db.prepare(`DELETE FROM PresetApiKeys WHERE presetId = ?`).run(presetId)
+    db.prepare(`DELETE FROM PersonaVersions WHERE presetId = ?`).run(presetId)
     db.prepare(`DELETE FROM Presets WHERE presetId = ?`).run(presetId)
   })
   run()

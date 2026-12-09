@@ -666,6 +666,74 @@ option {
   color: var(--label);
 }
 
+.character-panel__history {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.character-panel__history-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.character-panel__history-preview {
+  flex: 1;
+  min-width: 0;
+  color: var(--label);
+  font-size: 12px;
+  word-break: break-word;
+}
+
+.character-panel__diff-added {
+  background: rgba(48, 209, 88, 0.25);
+}
+
+.character-panel__diff-removed {
+  color: var(--label3);
+  text-decoration: line-through;
+}
+
+.character-panel__persona-config-preview {
+  position: relative;
+}
+
+.character-panel__persona-config-basis {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--input-border);
+  border-radius: 6px;
+  background-color: rgb(var(--window-bg-rgb));
+  color: var(--label);
+  font-size: 12px;
+  white-space: normal;
+}
+
+.character-panel__persona-config-fact {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.character-panel__link-btn {
+  align-self: flex-start;
+  padding: 0;
+  border: none;
+  background: none;
+  color: rgb(var(--accent-rgb));
+  font-size: 12px;
+  text-align: left;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 /* 每 preset 模型覆盖区：与人设编辑区同款纵向 flex 布局，chooseApply/saving 步骤复用
    .character-panel__persona-confirm，不重复定义一套一样的确认框样式 */
 

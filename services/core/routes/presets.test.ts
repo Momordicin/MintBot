@@ -11,6 +11,7 @@ import {
 import { DEFAULT_DISPLAY_CONFIG } from '../session/displayConfig.js'
 import { loadSession, getCurrentState } from '../session/index.js'
 import { presetRoutes, WALLPAPER_DIR } from './presets.js'
+import { PERSONA_SOURCES_DIR } from '../personaConfig/store.js'
 import { buildStatePayload } from '../state.js'
 import * as BroadcastModule from '../events/broadcast.js'
 import { isEnvCredentialDetected } from '../providers/envCredentials.js'
@@ -46,7 +47,7 @@ beforeEach(() => {
   db.exec(`
     DELETE FROM Messages; DELETE FROM Sessions; DELETE FROM Presets; DELETE FROM Summaries;
     DELETE FROM message_embeddings; DELETE FROM message_fts; DELETE FROM MessageEntities;
-    DELETE FROM EmotionStates;
+    DELETE FROM EmotionStates; DELETE FROM PersonaVersions;
   `)
   upsertPreset({
     presetId: 'p1',
@@ -1185,6 +1186,22 @@ describe('DELETE /presets/:presetId', () => {
     expect(fs.existsSync(path.join(WALLPAPER_DIR, 'p2-wallpaper.png'))).toBe(false)
     expect(fs.existsSync(path.join(WALLPAPER_DIR, 'p1-wallpaper.png'))).toBe(true)
   })
+
+  it('删除时移除该角色的人设资料存档目录，不动其他角色的', async () => {
+    for (const presetId of ['p1', 'p2']) {
+      fs.mkdirSync(path.join(PERSONA_SOURCES_DIR, presetId, '20261206-120000-abc123'), { recursive: true })
+      fs.writeFileSync(path.join(PERSONA_SOURCES_DIR, presetId, '20261206-120000-abc123', 'request.json'), '{}')
+    }
+    loadSession('p1')
+    const fastify = await buildTestApp()
+
+    const response = await fastify.inject({ method: 'DELETE', url: '/presets/p2' })
+
+    expect(response.statusCode).toBe(200)
+    expect(fs.existsSync(path.join(PERSONA_SOURCES_DIR, 'p2'))).toBe(false)
+    expect(fs.existsSync(path.join(PERSONA_SOURCES_DIR, 'p1', '20261206-120000-abc123', 'request.json'))).toBe(true)
+    fs.rmSync(path.join(PERSONA_SOURCES_DIR, 'p1'), { recursive: true, force: true })
+  })
 })
 
 // ─── buildStatePayload — systemPrompt 现查覆盖 ────
@@ -1762,5 +1779,129 @@ describe('PATCH /presets/:presetId — 自定义服务', () => {
     expect(status).toBe(200)
     expect(getPresetById('p1')!.modelType).toBe('custom')
     expect(getPresetApiKeys('p1').custom).toEqual({ apiKey: 'role-key-123', fromEnv: false, summaryApiKey: 'role-sum-123', summaryFromEnv: false })
+  })
+})
+
+describe('人设历史版本', () => {
+  function versionRows(presetId: string) {
+    return db.prepare(`SELECT presetId, systemPrompt, source FROM PersonaVersions WHERE presetId = ? ORDER BY id`).all(presetId)
+  }
+
+  function insertVersion(presetId: string, systemPrompt: string, createdAt: number): number {
+    return Number(db.prepare(`INSERT INTO PersonaVersions (presetId, systemPrompt, source, createdAt) VALUES (?, ?, 'manual', ?)`)
+      .run(presetId, systemPrompt, createdAt).lastInsertRowid)
+  }
+
+  async function inject(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', url: string, payload?: Record<string, unknown>) {
+    const fastify = await buildTestApp()
+    const response = await fastify.inject({ method, url, payload })
+    return { status: response.statusCode, body: JSON.parse(response.payload) }
+  }
+
+  it.each([
+    { name: '缺省来源记为 manual', payload: { systemPrompt: '新人设' }, rows: [{ presetId: 'p1', systemPrompt: '你是角色一', source: 'manual' }] },
+    { name: 'systemPromptSource: autoconfig', payload: { systemPrompt: '新人设', systemPromptSource: 'autoconfig' }, rows: [{ presetId: 'p1', systemPrompt: '你是角色一', source: 'autoconfig' }] },
+    { name: '文字相同不插入', payload: { systemPrompt: ' 你是角色一 ' }, rows: [] },
+  ])('PATCH 改人设：$name', async row => {
+    const { status } = await inject('PATCH', '/presets/p1', row.payload)
+
+    expect(status).toBe(200)
+    expect(versionRows('p1')).toEqual(row.rows)
+  })
+
+  it.each([
+    { name: '非法 systemPromptSource', payload: { systemPrompt: '新人设', systemPromptSource: 'restore' } },
+    { name: '只有 systemPromptSource', payload: { systemPromptSource: 'manual' } },
+    { name: 'systemPromptSource 带其他字段但没有 systemPrompt', payload: { name: '新名字', systemPromptSource: 'manual' } },
+  ])('PATCH $name 返回 400，不写入', async row => {
+    const { status, body } = await inject('PATCH', '/presets/p1', row.payload)
+
+    expect(status).toBe(400)
+    expect(body.code).toBe('INVALID_REQUEST')
+    expect(getPresetById('p1')!.systemPrompt).toBe('你是角色一')
+    expect(getPresetById('p1')!.name).toBe('角色一')
+    expect(versionRows('p1')).toEqual([])
+  })
+
+  it('列表按 createdAt 降序、同一时间按 id 降序；不含其他角色的版本；角色不存在返回 404', async () => {
+    const older = insertVersion('p1', '旧', 1000)
+    const sameA = insertVersion('p1', '新 A', 2000)
+    const sameB = insertVersion('p1', '新 B', 2000)
+    insertVersion('p2', '别的角色', 3000)
+
+    const { status, body } = await inject('GET', '/presets/p1/persona-versions')
+
+    expect(status).toBe(200)
+    expect(body).toEqual({
+      versions: [
+        { id: sameB, createdAt: 2000, source: 'manual', systemPrompt: '新 B' },
+        { id: sameA, createdAt: 2000, source: 'manual', systemPrompt: '新 A' },
+        { id: older, createdAt: 1000, source: 'manual', systemPrompt: '旧' },
+      ],
+    })
+    expect((await inject('GET', '/presets/missing/persona-versions')).body).toEqual({ code: 'PRESET_NOT_FOUND' })
+  })
+
+  it.each([
+    { applyNow: false, current: '你是角色一' },
+    { applyNow: true, current: '旧人设' },
+  ])('恢复（applyNow: $applyNow）：当前人设存为 restore，人设变为版本文字，被恢复的行仍在', async row => {
+    const id = insertVersion('p1', '旧人设', 1000)
+    loadSession('p1')
+
+    const { status, body } = await inject('POST', `/presets/p1/persona-versions/${id}/restore`, { applyNow: row.applyNow })
+
+    expect(status).toBe(200)
+    expect(body.presetSnapshot.systemPrompt).toBe('旧人设')
+    expect(getPresetById('p1')!.systemPrompt).toBe('旧人设')
+    expect(getCurrentState()!.preset.systemPrompt).toBe(row.current)
+    expect(versionRows('p1')).toEqual([
+      { presetId: 'p1', systemPrompt: '旧人设', source: 'manual' },
+      { presetId: 'p1', systemPrompt: '你是角色一', source: 'restore' },
+    ])
+  })
+
+  it.each([
+    { name: '版本属于别的角色', url: (id: number) => `/presets/p2/persona-versions/${id}/restore`, payload: { applyNow: true }, status: 404, code: 'PERSONA_VERSION_NOT_FOUND' },
+    { name: 'versionId 非整数', url: () => '/presets/p1/persona-versions/1.5/restore', payload: { applyNow: true }, status: 404, code: 'PERSONA_VERSION_NOT_FOUND' },
+    { name: 'versionId 不存在', url: () => '/presets/p1/persona-versions/999999/restore', payload: { applyNow: true }, status: 404, code: 'PERSONA_VERSION_NOT_FOUND' },
+    { name: '角色不存在', url: (id: number) => `/presets/missing/persona-versions/${id}/restore`, payload: { applyNow: true }, status: 404, code: 'PRESET_NOT_FOUND' },
+    { name: 'applyNow 非布尔', url: (id: number) => `/presets/p1/persona-versions/${id}/restore`, payload: { applyNow: 'yes' }, status: 400, code: 'INVALID_REQUEST' },
+  ])('恢复失败：$name', async row => {
+    const id = insertVersion('p1', '旧人设', 1000)
+
+    const { status, body } = await inject('POST', row.url(id), row.payload)
+
+    expect(status).toBe(row.status)
+    expect(body.code).toBe(row.code)
+    expect(getPresetById('p1')!.systemPrompt).toBe('你是角色一')
+    expect(versionRows('p1')).toHaveLength(1)
+  })
+
+  it.each([
+    { name: '删除自己的版本', presetId: 'p1', useId: true, status: 200, body: { ok: true }, left: 0 },
+    { name: '版本属于别的角色', presetId: 'p2', useId: true, status: 404, body: { code: 'PERSONA_VERSION_NOT_FOUND' }, left: 1 },
+    { name: '版本不存在', presetId: 'p1', useId: false, status: 404, body: { code: 'PERSONA_VERSION_NOT_FOUND' }, left: 1 },
+  ])('删除历史版本：$name', async row => {
+    const id = insertVersion('p1', '旧人设', 1000)
+
+    const { status, body } = await inject('DELETE', `/presets/${row.presetId}/persona-versions/${row.useId ? id : 999999}`)
+
+    expect(status).toBe(row.status)
+    expect(body).toEqual(row.body)
+    expect(versionRows('p1')).toHaveLength(row.left)
+  })
+
+  it('删除角色后它的历史版本全部消失，其他角色的不受影响', async () => {
+    insertVersion('p2', '二的旧人设 1', 1000)
+    insertVersion('p2', '二的旧人设 2', 2000)
+    insertVersion('p1', '一的旧人设', 1000)
+    loadSession('p1')
+
+    const { status } = await inject('DELETE', '/presets/p2')
+
+    expect(status).toBe(200)
+    expect(versionRows('p2')).toEqual([])
+    expect(versionRows('p1')).toEqual([{ presetId: 'p1', systemPrompt: '一的旧人设', source: 'manual' }])
   })
 })

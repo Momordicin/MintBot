@@ -47,6 +47,7 @@
     "better-sqlite3": "^12.11.1",
     "chokidar": "^5.0.0",
     "color2k": "^2.0.4",
+    "diff": "9.0.0",
     "dotenv": "^17.4.2",
     "fastify": "^5.12.8",
     "fflate": "^0.8.3",

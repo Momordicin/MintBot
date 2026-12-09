@@ -1,6 +1,6 @@
 // src/settings/useCharacterPanel.ts — 设置窗口角色相关页面（角色 / 外观 / 人设与模型）共用的状态与操作
 // 用法：SettingsApp 调用 useCharacterPanel({ presetSnapshot, onSwitched })，把返回值传给 CharacterPanel / AppearancePanel / PersonaModelPanel，并用其中的 presets / switchPreset 渲染左栏角色下拉框；GET /presets、/presets/:id/model-keys、/config/model、/characters、/characters/:id/manifest.json，POST /switch-preset、/presets、/presets/:id/wallpaper、/characters/import/{parse,generate}、/characters/:id/{avatar,metadata}，PATCH /presets/:id，DELETE /presets/:id，POST /presets/:id/role-config/lookup、/presets/:id/role-config/confirm、/presets/:id/role-config/synthesize、/presets/:id/role-config/finish，GET /presets/:id/role-config/status，POST /voice/test/start、/voice/test/stop、/voice/enroll/start、/voice/enroll/commit、/voice/enroll/cancel、/voice/enroll/dismiss-interrupted，GET /voice/status、/events（voice-status-changed）；electronAPI.selectWallpaperFile / selectCharacterCardFile / sendGreeting
-// 对应文件：src/settings/SettingsApp.tsx / src/settings/CharacterPanel.tsx / src/settings/VoiceEnrollProgress.tsx / src/settings/AppearancePanel.tsx / src/settings/PersonaModelPanel.tsx / src/errorText.ts / src/settings/themeControls.ts / src/chat/theme.ts / src/chat/themeVars.ts / src/chat/sse.ts / src/eventsWatchdog.ts / shared/portraitForm.ts / services/core/index.ts / services/core/routes/presets.ts / services/core/routes/characterImport.ts / services/core/routes/roleConfig.ts / electron/main/index.ts（select-wallpaper-file、select-character-card-file、chat:greet）
+// 对应文件：src/settings/SettingsApp.tsx / src/settings/CharacterPanel.tsx / src/settings/VoiceEnrollProgress.tsx / src/settings/AppearancePanel.tsx / src/settings/PersonaModelPanel.tsx / src/settings/usePersonaHistory.ts / src/settings/usePersonaConfig.ts / src/errorText.ts / src/settings/themeControls.ts / src/chat/theme.ts / src/chat/themeVars.ts / src/chat/sse.ts / src/eventsWatchdog.ts / shared/portraitForm.ts / services/core/index.ts / services/core/routes/presets.ts / services/core/routes/characterImport.ts / services/core/routes/roleConfig.ts / electron/main/index.ts（select-wallpaper-file、select-character-card-file、chat:greet）
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { AppState, ModelConfig, PresetDisplayConfig, PresetSnapshot } from '../../shared/types/index.js'
@@ -12,6 +12,8 @@ import { parseSSE } from '../chat/sse.js'
 import { createWatchdogEventSource } from '../eventsWatchdog.js'
 import { isErrorBody } from '../../shared/errorCodes.js'
 import { errorText } from '../errorText.js'
+import { usePersonaHistory } from './usePersonaHistory.js'
+import { usePersonaConfig } from './usePersonaConfig.js'
 import type { ApiKeySummary, KeyProvider } from './ApiKeyField.js'
 import type { EnrollSentence, EnrollSpeaker } from './VoiceEnrollProgress.js'
 import { isPortraitFormAvailable, resolveEffectiveForm, type PortraitFormName, type PortraitFormShape } from '../../shared/portraitForm.js'
@@ -1037,7 +1039,7 @@ export function useCharacterPanel({ presetSnapshot, onSwitched }: UseCharacterPa
     })
     if (!response.ok) {
       const payload = await response.json().catch(() => null)
-      throw new Error(isErrorBody(payload) ? errorText(payload, i18n.t) : i18n.t('角色部分配置自动生成失败，详情见日志'))
+      throw new Error(isErrorBody(payload) ? errorText(payload, i18n.t) : i18n.t('语音配置有步骤失败，详情见日志'))
     }
 
     let result: T | null = null
@@ -1106,7 +1108,7 @@ export function useCharacterPanel({ presetSnapshot, onSwitched }: UseCharacterPa
   }, [])
 
   const failRoleConfig = useCallback((err: unknown, scope: RoleConfigStep[]) => {
-    setRoleConfigError(err instanceof Error && err.message ? err.message : i18n.t('角色部分配置自动生成失败，详情见日志'))
+    setRoleConfigError(err instanceof Error && err.message ? err.message : i18n.t('语音配置有步骤失败，详情见日志'))
     setRoleConfigStatus('failed')
     markRoleConfigFailedSteps(scope)
     resetRoleConfigEnroll()
@@ -1120,7 +1122,7 @@ export function useCharacterPanel({ presetSnapshot, onSwitched }: UseCharacterPa
     try {
       if (!(await startRoleConfigTest(controller))) {
         if (controller.signal.aborted) return
-        failRoleConfig(new Error(i18n.t('角色部分配置自动生成失败，详情见日志')), ['synthesize'])
+        failRoleConfig(new Error(i18n.t('语音配置有步骤失败，详情见日志')), ['synthesize'])
         return
       }
       setRoleConfigStatus('reading')
@@ -1143,7 +1145,7 @@ export function useCharacterPanel({ presetSnapshot, onSwitched }: UseCharacterPa
         controller
       )
       if (controller.signal.aborted) return
-      if (!result) throw new Error(i18n.t('角色部分配置自动生成失败，详情见日志'))
+      if (!result) throw new Error(i18n.t('语音配置有步骤失败，详情见日志'))
 
       roleConfigSamplesRef.current = result.samples
       const read = roleConfigReadRef.current
@@ -1342,7 +1344,7 @@ export function useCharacterPanel({ presetSnapshot, onSwitched }: UseCharacterPa
         controller
       )
       if (controller.signal.aborted) return
-      if (!result) throw new Error(i18n.t('角色部分配置自动生成失败，详情见日志'))
+      if (!result) throw new Error(i18n.t('语音配置有步骤失败，详情见日志'))
       setRoleConfigStatus('saved')
       loadRoleConfigComplete(presetId)
     } catch (err) {
@@ -1404,7 +1406,7 @@ export function useCharacterPanel({ presetSnapshot, onSwitched }: UseCharacterPa
 
       if (!response.ok) {
         const body = await response.json().catch(() => null)
-        throw new Error(isErrorBody(body) ? errorText(body, i18n.t) : i18n.t('生成角色配置失败，请稍后重试'))
+        throw new Error(isErrorBody(body) ? errorText(body, i18n.t) : i18n.t('语音配置失败，请稍后重试'))
       }
 
       let result: RoleConfigLookup | null = null
@@ -1418,7 +1420,7 @@ export function useCharacterPanel({ presetSnapshot, onSwitched }: UseCharacterPa
         }
       }
       if (controller.signal.aborted) return
-      if (!result) throw new Error(i18n.t('生成角色配置失败，请稍后重试'))
+      if (!result) throw new Error(i18n.t('语音配置失败，请稍后重试'))
 
       setRoleConfigLookup(result)
       if (result.kind === 'candidates' && result.candidates.length >= 2) {
@@ -1434,7 +1436,7 @@ export function useCharacterPanel({ presetSnapshot, onSwitched }: UseCharacterPa
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') return
       if (controller.signal.aborted) return
-      setRoleConfigError(err instanceof Error && err.message ? err.message : i18n.t('生成角色配置失败，请稍后重试'))
+      setRoleConfigError(err instanceof Error && err.message ? err.message : i18n.t('语音配置失败，请稍后重试'))
       setRoleConfigStatus('error')
       markRoleConfigFailedSteps(['extract', 'search', 'merge'])
     }
@@ -1565,6 +1567,29 @@ export function useCharacterPanel({ presetSnapshot, onSwitched }: UseCharacterPa
     }
   }, [roleConfigGreetName, handleRoleConfigCancel])
 
+  const handlePersonaReplaced = useCallback((state: AppState, applyNow: boolean) => {
+    onSwitched(state)
+    setPersonaError(null)
+    setSystemPromptNotice(applyNow ? null : i18n.t('此次修改将在下次重新启用『{{name}}』时生效。', { name: presetSnapshotRef.current?.name ?? '' }))
+  }, [onSwitched])
+
+  const {
+    historyLoad, historyVersions, historyOpen, historyRowPanel, historyRowError, historyActionBusy, historyControlsDisabled,
+    historyViewDiff, reloadHistory, handleHistoryToggle, handleHistoryView, handleHistoryRestoreStart, handleHistoryRestoreConfirm,
+    handleHistoryDeleteStart, handleHistoryRowCancel, handleHistoryRestoreSend, handleHistoryDeleteSend,
+  } = usePersonaHistory({
+    presetId: presetSnapshot?.presetId,
+    currentSystemPrompt: presetSnapshot?.systemPrompt ?? '',
+    onPersonaReplaced: handlePersonaReplaced,
+  })
+
+  const personaConfig = usePersonaConfig({
+    presetId: presetSnapshot?.presetId,
+    currentSystemPrompt: presetSnapshot?.systemPrompt ?? '',
+    onPersonaReplaced: handlePersonaReplaced,
+    reloadHistory,
+  })
+
   const handleSystemPromptEditStart = useCallback(() => {
     setSystemPromptValue(presetSnapshotRef.current?.systemPrompt ?? '')
     setPersonaError(null)
@@ -1632,6 +1657,7 @@ export function useCharacterPanel({ presetSnapshot, onSwitched }: UseCharacterPa
           setSystemPromptNotice(i18n.t('此次修改将在下次重新启用『{{name}}』时生效。', { name: presetSnapshotRef.current?.name ?? '' }))
         }
         setSystemPromptStep('idle')
+        reloadHistory()
       }
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') return
@@ -1639,7 +1665,7 @@ export function useCharacterPanel({ presetSnapshot, onSwitched }: UseCharacterPa
       setPersonaError(i18n.t('保存人设失败，请稍后重试'))
       setSystemPromptStep('editing')
     }
-  }, [systemPromptValue, onSwitched])
+  }, [systemPromptValue, onSwitched, reloadHistory])
 
   const overrideKeyProvider: RoleKeyProvider | null = overrideModelType === 'ollama' ? null : overrideModelType
   const summaryKeyProvider: RoleKeyProvider | null = summarySameAsChat || summaryModelType === 'ollama' ? null : summaryModelType
@@ -1986,6 +2012,15 @@ export function useCharacterPanel({ presetSnapshot, onSwitched }: UseCharacterPa
     systemPromptValue,
     setSystemPromptValue,
     systemPromptNotice,
+    historyLoad,
+    historyVersions,
+    historyOpen,
+    historyRowPanel,
+    historyRowError,
+    historyActionBusy,
+    historyControlsDisabled,
+    historyViewDiff,
+    ...personaConfig,
     modelOverrideStep,
     useGlobalModel,
     setUseGlobalModel,
@@ -2104,6 +2139,14 @@ export function useCharacterPanel({ presetSnapshot, onSwitched }: UseCharacterPa
     handleSystemPromptConfirmSaveConfirm,
     handleSystemPromptConfirmApplyCancel,
     handleSystemPromptSend,
+    handleHistoryToggle,
+    handleHistoryView,
+    handleHistoryRestoreStart,
+    handleHistoryRestoreConfirm,
+    handleHistoryDeleteStart,
+    handleHistoryRowCancel,
+    handleHistoryRestoreSend,
+    handleHistoryDeleteSend,
     handleModelOverrideEditStart,
     handleModelOverrideEditCancel,
     handleModelOverrideSaveClick,

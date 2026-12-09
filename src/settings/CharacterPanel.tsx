@@ -1,6 +1,5 @@
-// src/settings/CharacterPanel.tsx — 设置窗口的"角色"页：角色名与重命名、角色素材包、一键生成角色配置、创建/导入角色、删除角色
+// src/settings/CharacterPanel.tsx — 设置窗口的"角色"页：角色名与重命名、角色素材包、语音一键配置、创建/导入角色、删除角色
 // 用法：SettingsApp 渲染 <CharacterPanel panel={useCharacterPanel 的返回值} />
-// 形状：props { panel: CharacterPanelModel }
 // 对应文件：src/settings/SettingsApp.tsx / src/settings/useCharacterPanel.ts / src/settings/VoiceEnrollProgress.tsx / src/settings/RoleConfigStepRow.tsx
 import React from 'react'
 import { useTranslation } from 'react-i18next'
@@ -33,6 +32,7 @@ export function CharacterPanel({ panel }: CharacterPanelProps) {
     handleRoleConfigReadSkip, handleRoleConfigReadSkipConfirm, handleRoleConfigGreet,
     roleConfigEnrollAsk, roleConfigEnrolling, roleConfigEnrollBusy, roleConfigEnrollInterrupted, roleConfigEnrollError, roleConfigVoice,
     handleRoleConfigEnrollStart, handleRoleConfigEnrollCommit, handleRoleConfigEnrollCancel, handleRoleConfigEnrollSkip,
+    personaConfigStatus,
   } = panel
   const roleConfigBusy = roleConfigStatus === 'looking' || roleConfigStatus === 'choosing' || roleConfigStatus === 'naming' || roleConfigStatus === 'saving'
     || roleConfigStatus === 'collecting' || roleConfigStatus === 'reading' || roleConfigStatus === 'finishing'
@@ -116,7 +116,7 @@ export function CharacterPanel({ panel }: CharacterPanelProps) {
         <div className="character-panel__role-config">
           <div className="character-panel__row">
             {roleConfigCompleteFailed ? (
-              <span className="character-panel__error">{t('角色配置状态读取失败')}</span>
+              <span className="character-panel__error">{t('语音配置状态读取失败')}</span>
             ) : roleConfigComplete === null ? (
               <button className="rename-btn" disabled>
                 {t('加载中…')}
@@ -124,15 +124,15 @@ export function CharacterPanel({ panel }: CharacterPanelProps) {
             ) : roleConfigComplete ? (
               <>
                 <button className="rename-btn" disabled>
-                  {t('角色已完整配置')}
+                  {t('语音已配置完成')}
                 </button>
-                <button className="rename-btn" onClick={handleRoleConfigStart} disabled={roleConfigBusy}>
+                <button className="rename-btn" onClick={handleRoleConfigStart} disabled={roleConfigBusy || personaConfigStatus !== 'idle'}>
                   {t('更新')}
                 </button>
               </>
             ) : (
-              <button className="rename-btn" onClick={handleRoleConfigStart} disabled={roleConfigBusy}>
-                {t('一键生成角色配置')}
+              <button className="rename-btn" onClick={handleRoleConfigStart} disabled={roleConfigBusy || personaConfigStatus !== 'idle'}>
+                {t('语音一键配置')}
               </button>
             )}
             {roleConfigStatus === 'saved' && <span className="character-panel__name">{roleConfigSaved}</span>}
@@ -308,7 +308,7 @@ export function CharacterPanel({ panel }: CharacterPanelProps) {
           {(roleConfigStatus === 'naming' || roleConfigStatus === 'saving') && (
             <>
               {roleConfigLookup?.kind === 'names' && roleConfigLookup.failed && (
-                <div className="character-panel__error">{t('角色部分配置自动生成失败，详情见日志')}</div>
+                <div className="character-panel__error">{t('语音配置有步骤失败，详情见日志')}</div>
               )}
               <div className="character-panel__name">
                 {t('你想怎么称呼{{name}}（可多选）', { name: roleConfigMainName ?? presetSnapshot?.name ?? '' })}

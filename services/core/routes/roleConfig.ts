@@ -1,4 +1,4 @@
-// services/core/routes/roleConfig.ts — 一键生成角色配置的接口：查找备选称呼、保存用户确认的称呼、合成并识别朗读、找错写并写入错写表、查询是否已配置完整
+// services/core/routes/roleConfig.ts — 语音一键配置的接口：查找备选称呼、保存用户确认的称呼、合成并识别朗读、找错写并写入错写表、查询是否已配置完整
 // 用法：core/index.ts 注册 roleConfigRoutes；POST /presets/:presetId/role-config/{lookup,synthesize,finish { samples }}（SSE 推送进度与结果）、POST .../confirm { names }、GET .../status
 // 对应文件：src/settings/useCharacterPanel.ts / src/chat/sse.ts / services/core/roleConfig/lookup.ts / services/core/roleConfig/collect.ts / services/core/roleConfig/confirm.ts / services/core/roleConfig/hotwords.ts / shared/errorCodes.ts
 import type { OutgoingHttpHeaders } from 'http'

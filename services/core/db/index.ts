@@ -274,6 +274,23 @@ function runMigrations(): { needsFtsBackfill: boolean } {
     console.log('[DB] Migration v15: Presets model type and PresetApiKeys provider CHECK constraints now allow custom')
   }
 
+  if (current < 16) {
+    db.transaction(() => {
+      db.exec(`
+        CREATE TABLE PersonaVersions (
+          id           INTEGER PRIMARY KEY AUTOINCREMENT,
+          presetId     TEXT    NOT NULL,
+          systemPrompt TEXT    NOT NULL,
+          source       TEXT    NOT NULL CHECK(source IN ('manual', 'autoconfig', 'restore')),
+          createdAt    INTEGER NOT NULL
+        );
+        CREATE INDEX idx_persona_versions_preset ON PersonaVersions(presetId, createdAt);
+      `)
+      db.pragma('user_version = 16')
+    })()
+    console.log('[DB] Migration v16: created PersonaVersions table')
+  }
+
   return { needsFtsBackfill }
 }
 

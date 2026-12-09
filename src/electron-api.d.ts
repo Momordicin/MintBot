@@ -1,5 +1,5 @@
 // src/electron-api.d.ts — 渲染进程里 window.electronAPI 的类型声明（preload 暴露的接口与桌宠状态载荷）
-// 用法：渲染代码通过 window.electronAPI.* 调用：InputBar、ChatWindow、SettingsApp、useWindowReveal、OverlayApp、CharacterPanel、WindowBehaviorPanel、GeneralPanel、VoicePanel、TtsSection、HotkeysSection、PluginsPanel、handle/main.ts、i18n.ts
+// 用法：渲染代码通过 window.electronAPI.* 调用：InputBar、ChatWindow、SettingsApp、useWindowReveal、OverlayApp、CharacterPanel、WindowBehaviorPanel、GeneralPanel、VoicePanel、TtsSection、HotkeysSection、PluginsPanel、PersonaConfigFlow、handle/main.ts、i18n.ts
 // 对应文件：electron/preload/index.ts（contextBridge 实现）/ electron/main/index.ts（ipcMain 处理）
 import type { HotkeyAction, HotkeySetResult, HotkeysState } from '../shared/hotkeys.js'
 
@@ -48,6 +48,7 @@ export interface ElectronAPI {
   getRelaunchInfo: () => Promise<{ available: boolean }>
   relaunchApp: () => Promise<void>
   openMicSettings: () => Promise<void>
+  openExternalLink: (url: string) => Promise<void>
   getHotkeys: () => Promise<HotkeysState>
   setHotkeys: (input: Partial<Record<HotkeyAction, string>>) => Promise<HotkeySetResult>
   setHotkeyCapture: (active: boolean) => Promise<HotkeysState>

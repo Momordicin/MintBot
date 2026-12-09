@@ -2,9 +2,9 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { db, initDb, checkpointTruncate } from './index.js'
 
 describe('DB 迁移 (runMigrations)', () => {
-  it('迁移链跑完后 user_version 为 15', () => {
+  it('迁移链跑完后 user_version 为 16', () => {
     initDb()
-    expect(db.pragma('user_version', { simple: true })).toBe(15)
+    expect(db.pragma('user_version', { simple: true })).toBe(16)
   })
 
   it('Messages 带可为空的 emotionTag / emoteTag 列（v14）', () => {
@@ -210,7 +210,7 @@ describe('DB 迁移 v13 (角色摘要模型列)', () => {
 })
 
 describe('DB 迁移 v13 从 v12 升级', () => {
-  it('v12 库升级后保留既有 Presets 与 PresetApiKeys 数据，新增列取默认值，user_version 为 15', () => {
+  it('v12 库升级后保留既有 Presets 与 PresetApiKeys 数据，新增列取默认值，user_version 为 16', () => {
     initDb()
     db.exec(`DELETE FROM Presets; DELETE FROM PresetApiKeys`)
     db.prepare(`INSERT INTO Presets (presetId, name, characterId, modelType, modelName, systemPrompt, createdAt, updatedAt) VALUES ('p1', '角色一', 'char-001', 'openai', 'gpt-4o', '你是角色一', 1, 2)`).run()
@@ -222,13 +222,14 @@ describe('DB 迁移 v13 从 v12 升级', () => {
       ALTER TABLE Presets DROP COLUMN summaryModelName;
       ALTER TABLE Messages DROP COLUMN emotionTag;
       ALTER TABLE Messages DROP COLUMN emoteTag;
+      DROP TABLE PersonaVersions;
     `)
     db.pragma('user_version = 12')
     expect((db.pragma('table_info(Presets)') as { name: string }[]).map(c => c.name)).not.toContain('summaryModelType')
 
     initDb()
 
-    expect(db.pragma('user_version', { simple: true })).toBe(15)
+    expect(db.pragma('user_version', { simple: true })).toBe(16)
     expect(db.prepare(`SELECT * FROM Presets WHERE presetId = 'p1'`).get()).toMatchObject({
       modelType: 'openai', modelName: 'gpt-4o', createdAt: 1, updatedAt: 2, summaryModelType: null, summaryModelName: null,
     })
@@ -259,6 +260,7 @@ describe('DB 迁移 v15 从 v14 升级（自定义服务）', () => {
         apiKey TEXT, fromEnv INTEGER NOT NULL DEFAULT 0, summaryApiKey TEXT, summaryFromEnv INTEGER NOT NULL DEFAULT 0,
         PRIMARY KEY (presetId, provider)
       );
+      DROP TABLE PersonaVersions;
     `)
     db.prepare(`INSERT INTO Presets VALUES ('p1', '角色一', 'char-001', 'openai', 'gpt-4o', 'bg.png', '{}', '你是角色一', 1, 2, '["主人"]', 'deepseek', 'ds')`).run()
     db.prepare(`INSERT INTO PresetApiKeys VALUES ('p1', 'openai', 'sk-old', 1, 'sk-sum', 0)`).run()
@@ -267,7 +269,7 @@ describe('DB 迁移 v15 从 v14 升级（自定义服务）', () => {
 
     initDb()
 
-    expect(db.pragma('user_version', { simple: true })).toBe(15)
+    expect(db.pragma('user_version', { simple: true })).toBe(16)
     expect(db.prepare(`SELECT * FROM Presets WHERE presetId = 'p1'`).get()).toEqual({
       presetId: 'p1', name: '角色一', characterId: 'char-001', modelType: 'openai', modelName: 'gpt-4o', wallpaperPath: 'bg.png',
       displayConfig: '{}', systemPrompt: '你是角色一', createdAt: 1, updatedAt: 2, addressForms: '["主人"]', summaryModelType: 'deepseek', summaryModelName: 'ds',

@@ -47,6 +47,8 @@ export function errorText(body: ErrorBody, t: TFunction): string {
       return t('角色不存在')
     case 'LAST_PRESET_UNDELETABLE':
       return t('至少需要保留一个角色')
+    case 'PERSONA_VERSION_NOT_FOUND':
+      return t('找不到这个历史版本')
     case 'WALLPAPER_SAVE_FAILED':
       return t('保存壁纸失败')
     case 'WALLPAPER_UNSUPPORTED_EXTENSION':

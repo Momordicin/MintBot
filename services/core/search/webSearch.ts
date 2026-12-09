@@ -1,6 +1,6 @@
 // services/core/search/webSearch.ts — 联网搜索服务：按设置里的顺序调用 DeepSeek 搜索 / Tavily / AnySearch / Claude Code 订阅 / Codex 订阅之一，返回统一的结果格式
-// 用法：core 内业务调 webSearch({ query, count?, subscriptionPrompt?, signal })；routes/config.ts 的 POST /config/web-search/test 调 testWebSearchKey(provider, signal)；顺序、Key、地区读 getWebSearchConfig
-// 对应文件：services/core/routes/config.ts / services/core/plugins/pluginFetch.ts / services/core/agents/claudeCode.ts / services/core/agents/codex.ts / services/core/config/index.ts / services/core/search/webSearch.test.ts
+// 用法：core 内业务调 webSearch({ query, count?, subscriptions?, exclude?, signal })；routes/config.ts 的 POST /config/web-search/test 调 testWebSearchKey(provider, signal)；顺序、Key、地区读 getWebSearchConfig
+// 对应文件：services/core/routes/config.ts / services/core/search/fetchPage.ts / services/core/plugins/pluginFetch.ts / services/core/agents/claudeCode.ts / services/core/agents/codex.ts / services/core/config/index.ts / services/core/search/webSearch.test.ts
 import { claudeWebSearch } from '../agents/claudeCode.js'
 import { codexWebSearch } from '../agents/codex.js'
 import { getWebSearchConfig } from '../config/index.js'
@@ -30,10 +30,16 @@ export interface WebSearchResult {
   answer?: string
 }
 
+export interface WebSearchExclude {
+  domains: string[]
+  words: string[]
+}
+
 export interface WebSearchParams {
   query: string
   count?: number
-  subscriptionPrompt?: string
+  subscriptions?: boolean
+  exclude?: WebSearchExclude
   signal: AbortSignal
 }
 
@@ -63,9 +69,11 @@ const COUNT_RANGE: Partial<Record<WebSearchProvider, readonly [number, number]>>
 }
 
 const DEEPSEEK_MAX_QUERY_LENGTH = 128
+const DEEPSEEK_EXCLUDE_COUNT = 50
+const TAVILY_MAX_EXCLUDE_DOMAINS = 150
 const SUBSCRIPTION_TIMEOUT_MS = 60000
 
-const STANDARD: PluginFetchStandard = {
+export const STANDARD: PluginFetchStandard = {
   retries: 1,
   retry_delay_ms: 500,
   request_timeout_ms: 10000,
@@ -113,15 +121,35 @@ function checkRequest(provider: WebSearchProvider, query: string, count: number 
   }
 }
 
-function buildRequest(provider: HttpProvider, query: string, count: number | undefined): HttpRequest {
+function deepseekQuery(query: string, exclude: WebSearchExclude | undefined): { query: string; dropped: boolean } {
+  if (!exclude) return { query, dropped: false }
+  let result = query
+  let length = [...query].length
+  const dropped: string[] = []
+  for (const term of [...exclude.words.map(word => `-${word}`), ...exclude.domains.map(domain => `-site:${domain}`)]) {
+    const size = [...term].length + 1
+    if (length + size > DEEPSEEK_MAX_QUERY_LENGTH) {
+      dropped.push(term)
+      continue
+    }
+    result += ` ${term}`
+    length += size
+  }
+  if (dropped.length > 0) console.log(`[WebSearch] ${LABEL.deepseek}：搜索词超过 ${DEEPSEEK_MAX_QUERY_LENGTH} 字，没带上的排除条件：${dropped.join(' ')}`)
+  return { query: result, dropped: dropped.length > 0 }
+}
+
+function buildRequest(provider: HttpProvider, query: string, count: number | undefined, exclude: WebSearchExclude | undefined): HttpRequest {
   const config = getWebSearchConfig()
   const json = { 'Content-Type': 'application/json' }
   if (provider === 'deepseek') {
     if (!config.deepseekApiKey) throw missingKey(provider)
+    const sent = deepseekQuery(query, exclude)
+    const sentCount = count ?? (sent.dropped ? DEEPSEEK_EXCLUDE_COUNT : undefined)
     return {
       url: 'https://api.deepseek.com/v1/tools/search',
       headers: { ...json, Authorization: `Bearer ${config.deepseekApiKey}` },
-      body: { query, ...(count !== undefined ? { count } : {}) },
+      body: { query: sent.query, ...(sentCount !== undefined ? { count: sentCount } : {}) },
     }
   }
   if (provider === 'tavily') {
@@ -129,7 +157,11 @@ function buildRequest(provider: HttpProvider, query: string, count: number | und
     return {
       url: 'https://api.tavily.com/search',
       headers: { ...json, Authorization: `Bearer ${config.tavilyApiKey}` },
-      body: { query, ...(count !== undefined ? { max_results: count } : {}) },
+      body: {
+        query,
+        ...(count !== undefined ? { max_results: count } : {}),
+        ...(exclude ? { exclude_domains: exclude.domains.slice(0, TAVILY_MAX_EXCLUDE_DOMAINS) } : {}),
+      },
     }
   }
   return {
@@ -184,8 +216,18 @@ function parseBody(provider: HttpProvider, body: unknown): Parsed {
   return { results: parseList(provider, data.results, (item, url) => ({ title: text(item.title) ?? '', url, snippet: text(item.snippet) ?? '' })) }
 }
 
-async function searchHttp(provider: HttpProvider, query: string, count: number | undefined, signal: AbortSignal): Promise<Parsed> {
-  const request = buildRequest(provider, query, count)
+function isExcluded(url: string, domains: string[]): boolean {
+  let host: string
+  try {
+    host = new URL(url).hostname.toLowerCase()
+  } catch {
+    return false
+  }
+  return domains.some(domain => host === domain || host.endsWith(`.${domain}`))
+}
+
+async function searchHttp(provider: HttpProvider, query: string, count: number | undefined, exclude: WebSearchExclude | undefined, signal: AbortSignal): Promise<Parsed> {
+  const request = buildRequest(provider, query, count, exclude)
   const result = await fetcherFor(provider)(request.url, { method: 'POST', headers: request.headers, body: JSON.stringify(request.body) }, signal)
   if (!result.ok) throw fetchFailure(provider, result)
   let body: unknown
@@ -194,15 +236,20 @@ async function searchHttp(provider: HttpProvider, query: string, count: number |
   } catch {
     throw invalidResponse(provider, '不是有效的 JSON')
   }
-  return parseBody(provider, body)
+  const parsed = parseBody(provider, body)
+  if (!exclude) return parsed
+  const results = parsed.results.filter(item => !isExcluded(item.url, exclude.domains))
+  const removed = parsed.results.length - results.length
+  if (removed > 0) console.log(`[WebSearch] ${LABEL[provider]}：按排除清单去掉 ${removed} 条`)
+  return { ...parsed, results }
 }
 
-async function searchSubscription(provider: SubscriptionProvider, prompt: string, signal: AbortSignal): Promise<Parsed> {
+async function searchSubscription(provider: SubscriptionProvider, query: string, signal: AbortSignal): Promise<Parsed> {
   const timeout = new AbortController()
   const timer = setTimeout(() => timeout.abort(), SUBSCRIPTION_TIMEOUT_MS)
   const call = provider === 'claude' ? claudeWebSearch : codexWebSearch
   try {
-    const { text: answer } = await call({ query: prompt, signal: AbortSignal.any([signal, timeout.signal]) })
+    const { text: answer } = await call({ query, signal: AbortSignal.any([signal, timeout.signal]) })
     return { results: [], answer }
   } catch (err) {
     if (signal.aborted) throw aborted()
@@ -213,18 +260,18 @@ async function searchSubscription(provider: SubscriptionProvider, prompt: string
   }
 }
 
-async function searchWith(provider: WebSearchProvider, query: string, count: number | undefined, subscriptionPrompt: string | undefined, signal: AbortSignal): Promise<WebSearchResult> {
+async function searchWith(provider: WebSearchProvider, query: string, count: number | undefined, exclude: WebSearchExclude | undefined, signal: AbortSignal): Promise<WebSearchResult> {
   checkRequest(provider, query, count)
   const parsed = provider === 'claude' || provider === 'codex'
-    ? await searchSubscription(provider, subscriptionPrompt ?? query, signal)
-    : await searchHttp(provider, query, count, signal)
+    ? await searchSubscription(provider, query, signal)
+    : await searchHttp(provider, query, count, exclude, signal)
   return { provider, query, ...parsed }
 }
 
 export async function testWebSearchKey(provider: HttpProvider, signal: AbortSignal): Promise<void> {
   try {
     if (provider === 'anysearch') {
-      await searchHttp('anysearch', 'MintBot', 1, signal)
+      await searchHttp('anysearch', 'MintBot', 1, undefined, signal)
       return
     }
     const config = getWebSearchConfig()
@@ -239,17 +286,19 @@ export async function testWebSearchKey(provider: HttpProvider, signal: AbortSign
   }
 }
 
-export async function webSearch({ query, count, subscriptionPrompt, signal }: WebSearchParams): Promise<WebSearchResult> {
+export async function webSearch({ query, count, subscriptions = true, exclude, signal }: WebSearchParams): Promise<WebSearchResult> {
   const { order } = getWebSearchConfig()
   if (order.length === 0) throw new WebSearchError('not_configured', '联网搜索没有启用任何服务，请先在设置里添加')
+  const providers = subscriptions ? order : order.filter(provider => provider !== 'claude' && provider !== 'codex')
+  if (providers.length === 0) throw new WebSearchError('not_configured', '联网搜索没有启用不使用订阅的服务（DeepSeek 搜索、Tavily、AnySearch）')
   if (query.trim() === '') throw new WebSearchError('invalid_query', '搜索词不能为空')
 
   const failures: string[] = []
   let last: WebSearchError | undefined
-  for (const provider of order) {
+  for (const provider of providers) {
     if (signal.aborted) throw aborted()
     try {
-      return await searchWith(provider, query, count, subscriptionPrompt, signal)
+      return await searchWith(provider, query, count, exclude, signal)
     } catch (err) {
       if (err instanceof WebSearchError && err.kind === 'aborted') throw err
       last = err instanceof WebSearchError

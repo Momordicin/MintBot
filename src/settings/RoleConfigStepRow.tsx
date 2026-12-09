@@ -1,6 +1,6 @@
-// src/settings/RoleConfigStepRow.tsx — 一键生成角色配置的一行进度：进行中转圈、完成时行尾打勾动画后换成静止 ✓、失败红色 ✗
-// 用法：CharacterPanel 渲染 <RoleConfigStepRow />
-// 对应文件：src/settings/CharacterPanel.tsx / src/settings/ApiKeyField.tsx / src/settings/settings.css
+// src/settings/RoleConfigStepRow.tsx — 语音一键配置和人设一键配置的一行进度：进行中转圈、完成时行尾打勾动画后换成静止 ✓、失败红色 ✗
+// 用法：CharacterPanel、PersonaConfigFlow 渲染 <RoleConfigStepRow />
+// 对应文件：src/settings/CharacterPanel.tsx / src/settings/PersonaConfigFlow.tsx / src/settings/ApiKeyField.tsx / src/settings/settings.css
 import React, { useEffect, useState } from 'react'
 import { SpinnerIcon } from './ApiKeyField.js'
 

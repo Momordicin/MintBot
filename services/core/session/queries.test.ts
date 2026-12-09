@@ -56,7 +56,7 @@ beforeEach(() => {
   db.exec(`
     DELETE FROM Messages; DELETE FROM Sessions; DELETE FROM Presets; DELETE FROM Summaries;
     DELETE FROM message_embeddings; DELETE FROM message_fts; DELETE FROM MessageEntities;
-    DELETE FROM EmotionStates;
+    DELETE FROM EmotionStates; DELETE FROM PersonaVersions;
   `)
 })
 

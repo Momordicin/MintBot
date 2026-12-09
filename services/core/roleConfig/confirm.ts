@@ -1,4 +1,4 @@
-// services/core/roleConfig/confirm.ts — 一键生成角色配置的确认：整理用户确认的称呼列表，写入语音错写表草稿文件
+// services/core/roleConfig/confirm.ts — 语音一键配置的确认：整理用户确认的称呼列表，写入语音错写表草稿文件
 // 用法：routes/roleConfig.ts 调 normalizeNames(value) 与 saveNamesDraft(presetId, names)；roleConfig/collect.ts 与 routes/roleConfig.ts 调 readNamesDraft(presetId)
 // 对应文件：services/core/routes/roleConfig.ts / services/core/roleConfig/collect.ts / services/core/voice/agent.ts
 import fs from 'fs'

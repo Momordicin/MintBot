@@ -11,6 +11,7 @@ process.env.ASSET_PATH = path.join(testRoot, 'assets')
 process.env.WALLPAPER_PATH = path.join(testRoot, 'wallpapers')
 process.env.PLUGINS_PATH = path.join(testRoot, 'plugins-root')
 process.env.VOICE_REFERENCES_PATH = path.join(testRoot, 'voice-references')
+process.env.PERSONA_SOURCES_PATH = path.join(testRoot, 'persona-sources')
 fs.mkdirSync(path.join(testRoot, 'assets', 'characters'), { recursive: true })
 fs.mkdirSync(path.join(testRoot, 'wallpapers'), { recursive: true })
 

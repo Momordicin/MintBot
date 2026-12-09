@@ -1,4 +1,4 @@
-// services/core/search/webSearch.test.ts — 联网搜索服务测试：三家请求格式与结果对应、两个订阅、错误种类、超时或连不上时的切换、中止
+// services/core/search/webSearch.test.ts — 联网搜索服务测试：三家请求格式与结果对应、两个订阅、不使用订阅、排除条件、错误种类、超时或连不上时的切换、中止
 // 用法：pnpm test；联网封装与两个订阅函数全部用 mock，不连网、不启动命令行
 // 对应文件：services/core/search/webSearch.ts
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -106,20 +106,63 @@ describe('Claude Code、Codex 订阅', () => {
   })
 })
 
-describe('订阅提示词', () => {
-  it.each([
-    ['claude', claudeMock],
-    ['codex', codexMock],
-  ] as const)('%s：传了 subscriptionPrompt 时订阅收到它，网页接口仍收到 query', async (provider, mock) => {
-    configure({ order: [provider] })
-    mock.mockResolvedValue({ text: 'a' })
-    await webSearch({ query: 'q', subscriptionPrompt: '提示词', signal: signal() })
-    expect(mock).toHaveBeenCalledWith({ query: '提示词', signal: expect.any(AbortSignal) })
+describe('不使用订阅', () => {
+  it('跳过顺序里的两个订阅；只启用了订阅时 not_configured，不调用订阅', async () => {
+    configure({ order: ['claude', 'tavily', 'codex'], tavilyApiKey: 'k' })
+    fetchMock.mockResolvedValue(ok({ results: [] }))
+    expect((await webSearch({ query: 'q', subscriptions: false, signal: signal() })).provider).toBe('tavily')
+
+    configure({ order: ['claude', 'codex'] })
+    const error = await failure(webSearch({ query: 'q', subscriptions: false, signal: signal() }))
+    expect(error.kind).toBe('not_configured')
+    expect(error.message).toContain('不使用订阅的服务')
+    expect(claudeMock).not.toHaveBeenCalled()
+    expect(codexMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('排除条件', () => {
+  it('DeepSeek 依次追加放得下的排除条件、丢掉放不下的；Tavily 带 exclude_domains；AnySearch 请求体不变；结果的 query 是原始搜索词', async () => {
+    const exclude = { words: ['攻略', '配队'], domains: ['x.com', 'a'.repeat(100) + '.com', 'b.cn'] }
+    const query = '字'.repeat(90)
+    const bodyOf = (call: number) => JSON.parse(fetchMock.mock.calls[call][1].body)
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    fetchMock.mockResolvedValueOnce(ok({ results: [] })).mockResolvedValueOnce(ok({ results: [] })).mockResolvedValueOnce(ok({ data: { results: [] } }))
+
+    configure({ order: ['deepseek'], deepseekApiKey: 'k' })
+    expect((await webSearch({ query, exclude, signal: signal() })).query).toBe(query)
+    const sent = bodyOf(0).query as string
+    expect(sent).toBe(`${query} -攻略 -配队 -site:x.com -site:b.cn`)
+    expect([...sent].length).toBeLessThanOrEqual(128)
+    expect(console.log).toHaveBeenCalledWith(expect.stringContaining(`没带上的排除条件：-site:${'a'.repeat(100)}.com`))
 
     configure({ order: ['tavily'], tavilyApiKey: 'k' })
-    fetchMock.mockResolvedValue(ok({ results: [] }))
-    await webSearch({ query: 'q', subscriptionPrompt: '提示词', signal: signal() })
-    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ query: 'q' })
+    await webSearch({ query: 'q', exclude: { words: ['攻略'], domains: Array.from({ length: 151 }, (_, i) => `d${i}.com`) }, signal: signal() })
+    expect(bodyOf(1)).toEqual({ query: 'q', exclude_domains: Array.from({ length: 150 }, (_, i) => `d${i}.com`) })
+
+    configure({ order: ['anysearch'] })
+    await webSearch({ query: 'q', exclude, signal: signal() })
+    expect(bodyOf(2)).toEqual({ query: 'q' })
+  })
+
+  it('DeepSeek 有排除条件没带上且没指定条数时请求 count: 50；三家结果都去掉属于排除清单的网址', async () => {
+    const exclude = { words: [], domains: ['x.com', 'a'.repeat(130) + '.com'] }
+    const items = ['https://x.com/1', 'https://m.x.com/2', 'https://notx.com/3', 'https://a.wiki.com/4'].map(url => ({ title: '', url, snippet: '' }))
+    const kept = ['https://notx.com/3', 'https://a.wiki.com/4']
+    const bodyOf = (call: number) => JSON.parse(fetchMock.mock.calls[call][1].body)
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    fetchMock.mockResolvedValueOnce(ok({ results: items })).mockResolvedValueOnce(ok({ results: items })).mockResolvedValueOnce(ok({ data: { results: items } }))
+
+    configure({ order: ['deepseek'], deepseekApiKey: 'k' })
+    expect((await webSearch({ query: 'q', exclude, signal: signal() })).results.map(item => item.url)).toEqual(kept)
+    expect(bodyOf(0)).toEqual({ query: 'q -site:x.com', count: 50 })
+    expect(console.log).toHaveBeenCalledWith('[WebSearch] DeepSeek 搜索：按排除清单去掉 2 条')
+
+    configure({ order: ['tavily'], tavilyApiKey: 'k' })
+    expect((await webSearch({ query: 'q', exclude, signal: signal() })).results.map(item => item.url)).toEqual(kept)
+
+    configure({ order: ['anysearch'] })
+    expect((await webSearch({ query: 'q', exclude, signal: signal() })).results.map(item => item.url)).toEqual(kept)
   })
 })
 

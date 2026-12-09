@@ -381,6 +381,13 @@ ipcMain.handle('app:relaunch', () => {
 
 ipcMain.handle('voice:open-mic-settings', () => shell.openExternal('ms-settings:privacy-microphone'))
 
+ipcMain.handle('shell:open-external-link', (_event, url: unknown) => {
+  if (typeof url !== 'string') throw new Error('invalid-url')
+  const { protocol } = new URL(url)
+  if (protocol !== 'http:' && protocol !== 'https:') throw new Error('invalid-url')
+  return shell.openExternal(url)
+})
+
 ipcMain.handle('hotkeys:get', event => {
   if (!isSettingsSender(event)) throw new Error('invalid-sender')
   return hotkeys.get()

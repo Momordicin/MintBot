@@ -1,6 +1,6 @@
 // src/settings/PersonaModelPanel.tsx — 设置窗口的「人设与模型」页
 // 用法：SettingsApp 渲染 <PersonaModelPanel panel={useCharacterPanel 的返回值} />
-// 对应文件：src/settings/SettingsApp.tsx / src/settings/useCharacterPanel.ts / src/settings/ApiKeyField.tsx / src/settings/ModelNameField.tsx / src/errorText.ts / services/core/routes/models.ts
+// 对应文件：src/settings/SettingsApp.tsx / src/settings/useCharacterPanel.ts / src/settings/usePersonaHistory.ts / src/settings/PersonaConfigFlow.tsx / src/settings/ApiKeyField.tsx / src/settings/ModelNameField.tsx / src/errorText.ts / services/core/routes/models.ts
 import React from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ModelConfig } from '../../shared/types/index.js'
@@ -10,6 +10,8 @@ import { CORE_URL } from '../coreUrl.js'
 import { errorText } from '../errorText.js'
 import { ApiKeyField, ENV_VAR, type ApiKeyLoadStatus, type ApiKeySummary, type ApiKeyTestResult, type KeyProvider } from './ApiKeyField.js'
 import { ModelNameField } from './ModelNameField.js'
+import { PersonaConfigFlow } from './PersonaConfigFlow.js'
+import { formatPersonaVersionTime, personaVersionPreview, type PersonaVersion } from './usePersonaHistory.js'
 
 interface PersonaModelPanelProps {
   panel: CharacterPanelModel
@@ -110,6 +112,9 @@ function ModelRow({
 
 export function PersonaModelPanel({ panel }: PersonaModelPanelProps) {
   const { t } = useTranslation()
+  const sourceText = (source: PersonaVersion['source']) => (
+    source === 'manual' ? t('手动编辑') : source === 'autoconfig' ? t('人设一键配置') : t('恢复')
+  )
   const {
     presetSnapshot, presets, personaError, systemPromptStep, systemPromptValue, setSystemPromptValue,
     systemPromptNotice, modelOverrideStep, useGlobalModel, setUseGlobalModel, overrideModelType,
@@ -123,7 +128,13 @@ export function PersonaModelPanel({ panel }: PersonaModelPanelProps) {
     handleSystemPromptConfirmSaveCancel, handleSystemPromptConfirmSaveConfirm, handleSystemPromptConfirmApplyCancel,
     handleSystemPromptSend, handleModelOverrideEditStart, handleModelOverrideEditCancel,
     handleModelOverrideSaveClick, handleModelOverrideChooseApplyCancel, handleModelOverrideSend,
+    historyLoad, historyVersions, historyOpen, historyRowPanel, historyRowError, historyActionBusy, historyControlsDisabled,
+    historyViewDiff, handleHistoryToggle, handleHistoryView, handleHistoryRestoreStart, handleHistoryRestoreConfirm,
+    handleHistoryDeleteStart, handleHistoryRowCancel, handleHistoryRestoreSend, handleHistoryDeleteSend,
+    personaConfigStatus, handlePersonaConfigStart,
   } = panel
+  const personaConfigBusy = personaConfigStatus !== 'idle'
+  const historyLocked = historyControlsDisabled || personaConfigBusy
 
   return (
     <div className="character-panel">
@@ -133,9 +144,100 @@ export function PersonaModelPanel({ panel }: PersonaModelPanelProps) {
           {systemPromptStep === 'idle' && (
             <>
               <div className="character-panel__persona-text">{presetSnapshot?.systemPrompt}</div>
-              <button className="rename-btn" onClick={handleSystemPromptEditStart} title={t('编辑当前角色的人设')}>
-                {t('编辑')}
-              </button>
+              <div className="character-panel__row">
+                <button className="rename-btn" onClick={handleSystemPromptEditStart} disabled={historyOpen || personaConfigBusy} title={t('编辑当前角色的人设')}>
+                  {t('编辑')}
+                </button>
+                <button className="rename-btn" onClick={handlePersonaConfigStart} disabled={historyOpen || historyActionBusy || personaConfigBusy}>
+                  {t('人设一键配置')}
+                </button>
+                {historyLoad === 'loading' ? (
+                  <button className="rename-btn" disabled>
+                    {t('加载中…')}
+                  </button>
+                ) : historyLoad === 'failed' ? (
+                  <span className="character-panel__error">{t('历史版本读取失败')}</span>
+                ) : historyVersions.length > 0 && (
+                  <button className="rename-btn" onClick={handleHistoryToggle} disabled={historyActionBusy || personaConfigBusy}>
+                    {historyOpen ? t('收起历史版本') : t('历史版本')}
+                  </button>
+                )}
+              </div>
+              {historyOpen && (
+                <div className="character-panel__history">
+                  {historyVersions.map(version => {
+                    const rowPanel = historyRowPanel?.id === version.id ? historyRowPanel.kind : null
+                    const time = formatPersonaVersionTime(version.createdAt)
+                    return (
+                      <div key={version.id} className="character-panel__history-item">
+                        <div className="character-panel__confirm-row">
+                          <span className="character-panel__field-label">{time}</span>
+                          <span className="character-panel__field-label">{sourceText(version.source)}</span>
+                          <span className="character-panel__history-preview">{personaVersionPreview(version.systemPrompt)}</span>
+                          <button className="rename-btn" onClick={() => handleHistoryView(version.id)} disabled={historyLocked}>
+                            {rowPanel === 'view' ? t('收起') : t('查看')}
+                          </button>
+                          <button className="rename-btn" onClick={() => handleHistoryRestoreStart(version.id)} disabled={historyLocked}>
+                            {t('恢复')}
+                          </button>
+                          <button className="rename-btn" onClick={() => handleHistoryDeleteStart(version.id)} disabled={historyLocked}>
+                            {t('删除')}
+                          </button>
+                        </div>
+                        {rowPanel === 'view' && (
+                          <>
+                            <div className="character-panel__persona-text">{version.systemPrompt}</div>
+                            <div className="character-panel__field-label">{t('恢复后的变化')}</div>
+                            <div className="character-panel__persona-text">
+                              {historyViewDiff?.map((part, index) => (
+                                <span
+                                  key={index}
+                                  className={part.kind === 'added' ? 'character-panel__diff-added' : part.kind === 'removed' ? 'character-panel__diff-removed' : undefined}
+                                >
+                                  {part.text}
+                                </span>
+                              ))}
+                            </div>
+                          </>
+                        )}
+                        {rowPanel === 'restoreConfirm' && (
+                          <div className="character-panel__persona-confirm">
+                            <div>{t('恢复到 {{time}} 的人设？当前人设会存为新的历史版本。', { time })}</div>
+                            <div className="character-panel__row">
+                              <button className="rename-btn" onClick={handleHistoryRowCancel} disabled={historyLocked}>{t('取消')}</button>
+                              <button className="rename-btn" onClick={() => handleHistoryRestoreConfirm(version.id)} disabled={historyLocked}>{t('恢复')}</button>
+                            </div>
+                          </div>
+                        )}
+                        {rowPanel === 'restoreApply' && (
+                          <div className="character-panel__persona-confirm">
+                            <div>{t('现在就应用，还是下次生效？')}</div>
+                            <div className="character-panel__row">
+                              <button className="rename-btn" onClick={handleHistoryRowCancel} disabled={historyLocked}>{t('取消')}</button>
+                              <button className="rename-btn" onClick={() => handleHistoryRestoreSend(version.id, false)} disabled={historyLocked}>{t('下次生效')}</button>
+                              <button className="rename-btn" onClick={() => handleHistoryRestoreSend(version.id, true)} disabled={historyLocked}>{t('立即应用')}</button>
+                            </div>
+                          </div>
+                        )}
+                        {rowPanel === 'restoreSaving' && (
+                          <div className="character-panel__persona-confirm">{t('保存中…')}</div>
+                        )}
+                        {(rowPanel === 'deleteConfirm' || rowPanel === 'deleteBusy') && (
+                          <div className="character-panel__persona-confirm">
+                            <div>{t('删除这个历史版本？删除后无法找回。')}</div>
+                            <div className="character-panel__row">
+                              <button className="rename-btn" onClick={handleHistoryRowCancel} disabled={historyLocked}>{t('取消')}</button>
+                              <button className="rename-btn" onClick={() => handleHistoryDeleteSend(version.id)} disabled={historyLocked}>{t('删除')}</button>
+                            </div>
+                          </div>
+                        )}
+                        {historyRowError?.id === version.id && <div className="character-panel__error">{historyRowError.text}</div>}
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+              {personaConfigBusy && <PersonaConfigFlow panel={panel} />}
             </>
           )}
           {systemPromptStep === 'editing' && (

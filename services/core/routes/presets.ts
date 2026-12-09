@@ -1,19 +1,19 @@
 // services/core/routes/presets.ts — 预设（角色人设档案）的增删改、切换与壁纸上传路由
-// 用法：core/index.ts 里 fastify.register(presetRoutes)，并取其导出的 WALLPAPER_DIR 作 /wallpapers/ 静态目录；GET /presets、GET /presets/:presetId/model-keys、POST /presets、POST /switch-preset、POST /presets/:presetId/wallpaper、PATCH /presets/:presetId、DELETE /presets/:presetId；广播 preset-pet-display-changed
-// 形状：切换、壁纸、PATCH、DELETE 的响应为 buildStatePayload() 的状态载荷
-// 对应文件：src/settings/CharacterPanel.tsx（调用方）/ src/overlay/OverlayApp.tsx（消费 preset-pet-display-changed）/ services/core/session/queries.ts / services/core/session/index.ts / services/core/session/displayConfig.ts / services/core/state.ts / services/core/providers/envCredentials.ts / services/core/config/keySummary.ts / services/core/routes/presets.test.ts / services/core/routes/wallpaperGuard.test.ts / shared/errorCodes.ts
+// 用法：core/index.ts 里 fastify.register(presetRoutes)，并取其导出的 WALLPAPER_DIR 作 /wallpapers/ 静态目录；GET /presets、GET /presets/:presetId/model-keys、POST /presets、POST /switch-preset、POST /presets/:presetId/wallpaper、PATCH /presets/:presetId、DELETE /presets/:presetId、GET /presets/:presetId/persona-versions、POST /presets/:presetId/persona-versions/:versionId/restore、DELETE /presets/:presetId/persona-versions/:versionId；广播 preset-pet-display-changed；切换、壁纸、PATCH、DELETE /presets/:presetId、恢复历史版本的响应为 buildStatePayload() 的状态载荷
+// 对应文件：src/settings/CharacterPanel.tsx（调用方）/ src/settings/usePersonaHistory.ts（调用方）/ src/overlay/OverlayApp.tsx（消费 preset-pet-display-changed）/ services/core/session/queries.ts / services/core/session/index.ts / services/core/session/displayConfig.ts / services/core/personaConfig/store.ts / services/core/state.ts / services/core/providers/envCredentials.ts / services/core/config/keySummary.ts / services/core/routes/presets.test.ts / services/core/routes/wallpaperGuard.test.ts / shared/errorCodes.ts
 import type { FastifyInstance } from 'fastify'
 import path from 'path'
 import os from 'os'
 import fs from 'fs'
 import crypto from 'crypto'
 import * as dotenv from 'dotenv'
-import { getAllPresets, getPresetById, createPreset, updatePresetWallpaper, updatePresetName, updatePresetDisplayConfig, updatePresetSystemPrompt, updatePresetModelConfig, deletePresetWithData, getMostRecentOtherPresetId, getPresetApiKeys, upsertPresetApiKey, type PresetKeyProvider, type PresetApiKeyUpdate, type PresetModelType } from '../session/queries.js'
+import { getAllPresets, getPresetById, createPreset, updatePresetWallpaper, updatePresetName, updatePresetDisplayConfig, replacePresetSystemPrompt, listPersonaVersions, getPersonaVersion, deletePersonaVersion, updatePresetModelConfig, deletePresetWithData, getMostRecentOtherPresetId, getPresetApiKeys, upsertPresetApiKey, type PresetKeyProvider, type PresetApiKeyUpdate, type PresetModelType } from '../session/queries.js'
 import { ENV_VAR_BY_PROVIDER, isEnvCredentialDetected, type KeyProvider } from '../providers/envCredentials.js'
 import { getModelProviderConfig } from '../config/index.js'
 import { summarizeSavedKey } from '../config/keySummary.js'
 import { switchPreset, refreshCurrentPresetIfActive, getCurrentState, PresetNotFoundError } from '../session/index.js'
 import { buildStatePayload } from '../state.js'
+import { PERSONA_SOURCES_DIR } from '../personaConfig/store.js'
 import { broadcastEvent } from '../events/broadcast.js'
 import {
   isValidChatBgRgb,
@@ -50,6 +50,12 @@ function isGlobalCustomUrlSaved(): boolean {
   } catch {
     return false
   }
+}
+
+function parseVersionId(raw: string): number | null {
+  if (!/^[1-9][0-9]*$/.test(raw)) return null
+  const id = Number(raw)
+  return Number.isSafeInteger(id) ? id : null
 }
 
 export async function presetRoutes(fastify: FastifyInstance) {
@@ -171,6 +177,11 @@ export async function presetRoutes(fastify: FastifyInstance) {
         request.log.error(err, 'Failed to remove wallpaper')
       }
     }
+    try {
+      fs.rmSync(path.join(PERSONA_SOURCES_DIR, presetId), { recursive: true, force: true })
+    } catch (err) {
+      request.log.error(err, 'Failed to remove persona sources')
+    }
 
     return await buildStatePayload()
   })
@@ -229,6 +240,7 @@ export async function presetRoutes(fastify: FastifyInstance) {
       name?: string
       displayConfig?: Partial<PresetDisplayConfig>
       systemPrompt?: string
+      systemPromptSource?: 'manual' | 'autoconfig'
       modelType?: PresetModelType | null
       modelName?: string | null
       apiKey?: string
@@ -246,7 +258,7 @@ export async function presetRoutes(fastify: FastifyInstance) {
       return reply.status(404).send(errorBody(ERROR_CODES.PRESET_NOT_FOUND))
     }
 
-    const { name, displayConfig, systemPrompt, modelType, modelName, apiKeyFromEnv, summaryModelType, summaryModelName, summaryApiKeyFromEnv, applyNow } = request.body
+    const { name, displayConfig, systemPrompt, systemPromptSource, modelType, modelName, apiKeyFromEnv, summaryModelType, summaryModelName, summaryApiKeyFromEnv, applyNow } = request.body
     if (request.body.apiKey !== undefined && typeof request.body.apiKey !== 'string') {
       return reply.status(400).send(invalidRequest('apiKey must be a string'))
     }
@@ -309,6 +321,12 @@ export async function presetRoutes(fastify: FastifyInstance) {
     const trimmedSystemPrompt = systemPrompt?.trim()
     if (systemPrompt !== undefined && !trimmedSystemPrompt) {
       return reply.status(400).send(invalidRequest('systemPrompt is required'))
+    }
+    if (systemPromptSource !== undefined && systemPromptSource !== 'manual' && systemPromptSource !== 'autoconfig') {
+      return reply.status(400).send(invalidRequest('systemPromptSource must be one of manual, autoconfig'))
+    }
+    if (systemPromptSource !== undefined && systemPrompt === undefined) {
+      return reply.status(400).send(invalidRequest('systemPromptSource requires systemPrompt'))
     }
 
     if ((modelType !== undefined) !== (modelName !== undefined)) {
@@ -452,7 +470,7 @@ export async function presetRoutes(fastify: FastifyInstance) {
     }
 
     if (trimmedSystemPrompt !== undefined) {
-      updatePresetSystemPrompt(presetId, trimmedSystemPrompt)
+      replacePresetSystemPrompt(presetId, trimmedSystemPrompt, systemPromptSource ?? 'manual')
     }
 
     const summaryUpdate = summaryConfig !== undefined || summaryKeyUpdate !== undefined
@@ -475,5 +493,56 @@ export async function presetRoutes(fastify: FastifyInstance) {
     }
 
     return await buildStatePayload()
+  })
+
+  fastify.get<{
+    Params: { presetId: string }
+  }>('/presets/:presetId/persona-versions', async (request, reply) => {
+    const { presetId } = request.params
+    if (!getPresetById(presetId)) {
+      return reply.status(404).send(errorBody(ERROR_CODES.PRESET_NOT_FOUND))
+    }
+    return { versions: listPersonaVersions(presetId) }
+  })
+
+  fastify.post<{
+    Params: { presetId: string; versionId: string }
+    Body: { applyNow: boolean }
+  }>('/presets/:presetId/persona-versions/:versionId/restore', async (request, reply) => {
+    const { presetId, versionId } = request.params
+    const applyNow = request.body?.applyNow
+    if (typeof applyNow !== 'boolean') {
+      return reply.status(400).send(invalidRequest('applyNow must be a boolean'))
+    }
+    if (!getPresetById(presetId)) {
+      return reply.status(404).send(errorBody(ERROR_CODES.PRESET_NOT_FOUND))
+    }
+    const id = parseVersionId(versionId)
+    const version = id === null ? undefined : getPersonaVersion(presetId, id)
+    if (!version) {
+      return reply.status(404).send(errorBody(ERROR_CODES.PERSONA_VERSION_NOT_FOUND))
+    }
+
+    replacePresetSystemPrompt(presetId, version.systemPrompt, 'restore')
+
+    if (applyNow) {
+      refreshCurrentPresetIfActive(presetId)
+    }
+
+    return await buildStatePayload()
+  })
+
+  fastify.delete<{
+    Params: { presetId: string; versionId: string }
+  }>('/presets/:presetId/persona-versions/:versionId', async (request, reply) => {
+    const { presetId, versionId } = request.params
+    if (!getPresetById(presetId)) {
+      return reply.status(404).send(errorBody(ERROR_CODES.PRESET_NOT_FOUND))
+    }
+    const id = parseVersionId(versionId)
+    if (id === null || !deletePersonaVersion(presetId, id)) {
+      return reply.status(404).send(errorBody(ERROR_CODES.PERSONA_VERSION_NOT_FOUND))
+    }
+    return { ok: true }
   })
 }
