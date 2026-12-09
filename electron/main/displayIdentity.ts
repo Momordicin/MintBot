@@ -1,6 +1,5 @@
 // electron/main/displayIdentity.ts — 显示器稳定键：win32 上经 koffi 调 user32 取显示器的设备接口名（DeviceID）作键，查不到时退回 display.id
 // 用法：windowPositions.ts 用 getStableDisplayKey(display) 生成按屏记录与主显示器的键、用 fallbackDisplayKey(id) 生成找不到显示器时的键；index.ts 的 handleDisplayTopologyChange 先调 clearStableDisplayKeyCache()；原生查询用 user32 的 MonitorFromPoint / GetMonitorInfoW / EnumDisplayDevicesW
-// 形状：getStableDisplayKey(Electron.Display) -> string；selectStableDisplayKey(deviceId: string | null, displayId: number) -> string；fallbackDisplayKey(displayId) -> `id:${displayId}`
 // 对应文件：electron/main/windowPositions.ts / electron/main/index.ts / electron/main/displayIdentity.test.ts
 import koffi from 'koffi'
 import { screen } from 'electron'

@@ -1,6 +1,5 @@
 // electron/main/nativeWindowDrag.ts — 经 koffi 调 user32，对指定窗口发起系统原生的窗口移动循环（SC_MOVE | HTCAPTION）
 // 用法：electron/main/index.ts 的 overlay:start-drag 处理端调用 startNativeWindowDrag
-// 形状：输入 BrowserWindow；无返回值
 // 对应文件：electron/main/index.ts / electron/main/nativeWindowDrag.test.ts / electron/main/windowDragMonitor.ts
 import koffi from 'koffi'
 import type { BrowserWindow } from 'electron'

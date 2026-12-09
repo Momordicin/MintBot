@@ -1,6 +1,5 @@
 // electron/main/winEventHook.ts — 经 koffi 注册 Windows WinEvent 全局钩子，把前台切换、最小化、销毁/隐藏、位置变化、cloak 事件转成 (event, hwnd) 回调
-// 用法：foregroundWorldModel.ts 的 startDesktopObservation 调 startWinEventHooks(onEvent)，返回的函数用于注销；导出 EVENT_* 常量；非 win32 平台为空操作
-// 形状：onEvent(event: number, hwnd: bigint)，仅传 idObject 与 idChild 均为 0（窗口自身）的事件
+// 用法：foregroundWorldModel.ts 的 startDesktopObservation 调 startWinEventHooks(onEvent)，返回的函数用于注销，onEvent(event, hwnd) 只收到窗口自身（idObject 与 idChild 均为 0）的事件；导出 EVENT_* 常量；非 win32 平台为空操作
 // 对应文件：electron/main/foregroundWorldModel.ts / electron/main/foregroundWorldModel.test.ts
 import koffi from 'koffi'
 

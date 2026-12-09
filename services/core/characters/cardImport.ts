@@ -1,6 +1,5 @@
 // services/core/characters/cardImport.ts — 解析 SillyTavern 角色卡（PNG 的 ccv3/chara tEXt 块或 JSON 文件）为 MintBot 角色草稿
 // 用法：routes/characterImport.ts 的 POST /characters/import/parse 调 parseCharacterCard(buffer)
-// 形状：Buffer -> ParsedCharacterCard（name/systemPrompt/suggestedCharacterId/avatarCandidate 等）| ErrorBody
 // 对应文件：services/core/routes/characterImport.ts / services/core/characters/cardImport.test.ts / shared/errorCodes.ts
 import crypto from 'crypto'
 import { ERROR_CODES, errorBody, type ErrorBody } from '../../../shared/errorCodes.js'

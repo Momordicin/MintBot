@@ -1,6 +1,5 @@
 // services/core/characters/transitionChain.ts — 检查角色目录内的素材文件组，并把 manifest.transitions 某触发点的转场链解析成每步的候选文件集合
 // 用法：manifest.ts 加载角色时调 checkFileGroup / resolveTransitionChain；routes/transitionChain.ts 的 GET /overlay/transition-chain 调 resolveTransitionChain
-// 形状：checkFileGroup(characterDir, group, context) -> string[]（合法文件）；resolveTransitionChain({ characterId, characterDir, raw, trigger, form }) -> TransitionChainStep[]
 // 对应文件：services/core/characters/manifest.ts / services/core/routes/transitionChain.ts / shared/transitionChain.ts / services/core/characters/transitionChain.test.ts
 
 import fs from 'fs'

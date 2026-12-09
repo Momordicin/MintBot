@@ -1,6 +1,5 @@
 // src/chat/InputBar.tsx — 聊天窗口底部输入区：多行输入框（Enter 发送，Shift+Enter 换行）、发送按钮、设置按钮、语音输入按钮、朗读期间的停止朗读按钮，以及禁用的占位工具按钮
 // 用法：ChatWindow 渲染 <InputBar onSend />；设置按钮调用 electronAPI.openSettingsWindow
-// 形状：props { onSend(text: string), disabled?, voice, voiceBusy?, onToggleVoice(), speaking, stopBusy, stopError, onStopNarration() }
 // 对应文件：src/chat/ChatWindow.tsx / electron/preload/index.ts / electron/main/index.ts（open-settings-window）
 import React, { useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'

@@ -1,5 +1,5 @@
 // services/core/state.ts — 组装"当前状态"载荷：会话、预设快照、各服务可用情况、情绪、注意力
-// 用法：buildStatePayload() 由 core/index.ts 的 GET /state 与 routes/presets.ts（切换、壁纸、PATCH 的响应）调用
+// 用法：buildStatePayload() 由 core/index.ts 的 GET /state 与 routes/presets.ts（切换、壁纸、PATCH、恢复人设历史版本的响应）调用
 // 对应文件：src/chat/ChatWindow.tsx / src/overlay/OverlayApp.tsx / src/settings/SettingsApp.tsx / electron/main/index.ts（GET /state 调用方）/ services/core/routes/presets.ts / services/core/state.test.ts
 import { getCurrentState } from './session/index.js'
 import { getEmotionState, getPresetById } from './session/queries.js'

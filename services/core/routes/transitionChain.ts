@@ -1,6 +1,5 @@
 // services/core/routes/transitionChain.ts — 悬浮窗转场链查询路由：现读角色 manifest.json，返回某触发点整条转场链里可用的素材步骤
 // 用法：core/index.ts 里 fastify.register(transitionChainRoutes)；GET /overlay/transition-chain?characterId&trigger&form（pixel | illustration）；角色不存在、manifest 读不到或没有该触发点时返回 { steps: [] }
-// 形状：响应 TransitionChainResponse { steps }
 // 对应文件：src/overlay/OverlayApp.tsx（调用方）/ shared/transitionChain.ts（契约）/ services/core/characters/transitionChain.ts（解析与检查）/ services/core/routes/transitionChain.test.ts
 
 import type { FastifyInstance } from 'fastify'

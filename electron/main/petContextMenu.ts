@@ -1,6 +1,5 @@
 // electron/main/petContextMenu.ts — 桌宠右键菜单的项描述生成与 overlay:context-menu 载荷校验
 // 用法：index.ts 在 overlay:context-menu IPC 里用 parsePetMenuState 校验渲染进程随请求发来的菜单状态，调 buildPetMenu 把返回的描述转成 Electron Menu；点击后窗口类 action 由 index.ts 处理，isForwardedPetMenuAction 判定的 action 转发回 overlay 渲染进程
-// 形状：buildPetMenu(PetMode, WindowBehaviorConfig, PetMenuState | null) -> PetMenuItem[]；parsePetMenuState(unknown) -> PetMenuState | null；set-scale / switch-form 的 action 携带 presetId
 // 对应文件：electron/main/index.ts / electron/main/desktopPresence.ts / electron/main/i18n.ts / shared/portraitForm.ts / shared/windowBehavior.ts / electron/main/petContextMenu.test.ts / src/overlay/petMenu.ts
 import { PET_SCALE_OPTIONS } from '../../shared/portraitForm.js'
 import type { PetScale, PortraitFormName } from '../../shared/portraitForm.js'

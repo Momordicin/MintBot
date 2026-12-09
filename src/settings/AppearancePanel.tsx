@@ -1,6 +1,5 @@
 // src/settings/AppearancePanel.tsx — 设置窗口的"外观"页：壁纸、桌宠形态、主题模式与强调色、染色强度、聊天背景不透明度、主题预览
 // 用法：SettingsApp 渲染 <AppearancePanel panel={useCharacterPanel 的返回值} />
-// 形状：props { panel: CharacterPanelModel }
 // 对应文件：src/settings/SettingsApp.tsx / src/settings/useCharacterPanel.ts / src/settings/themeControls.ts / shared/portraitForm.ts
 import React from 'react'
 import { useTranslation } from 'react-i18next'

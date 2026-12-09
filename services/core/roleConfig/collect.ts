@@ -1,4 +1,4 @@
-// services/core/roleConfig/collect.ts — 一键生成角色配置的错写收集：检查并安装语音插件、合成朗读并识别、让模型找错写、写入错写表并重启语音插件
+// services/core/roleConfig/collect.ts — 语音一键配置的错写收集：检查并安装语音插件、合成朗读并识别、让模型找错写、写入错写表并重启语音插件
 // 用法：routes/roleConfig.ts 调 synthesizeRoleConfig(presetId, signal, onStep) 与 finishRoleConfig(preset, samples, signal, onStep)
 // 对应文件：services/core/routes/roleConfig.ts / services/core/roleConfig/tts.ts / services/core/roleConfig/recognize.ts / services/core/roleConfig/hotwords.ts / services/core/roleConfig/confirm.ts / services/core/roleConfig/prompts.ts / services/core/voice/agent.ts
 import fs from 'fs'

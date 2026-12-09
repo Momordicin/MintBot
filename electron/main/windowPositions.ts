@@ -1,6 +1,5 @@
 // electron/main/windowPositions.ts — 窗口位置持久化与几何计算：<userData>/window-positions.json 按窗口与显示器稳定键存 bounds 及主显示器，并提供默认位置、跨 DPI 尺寸、桌宠按形态底边居中再按比例围绕中心缩放的窗口 bounds（及落点反算）、工作区裁剪
 // 用法：index.ts 算启动 bounds；按屏记录与主显示器的键由 displayIdentity.ts 的 getStableDisplayKey 生成，存储格式为 version 2，parseWindowPositionsStore 解析；windowBehavior.ts 读写 getPreferredBounds / setPreferredBounds / getEffectiveHomeDisplay；homeDisplayCommit.ts 调 commitUserChosenHomeDisplay；桌宠收起为手柄时 windowBehavior.ts 与 index.ts 用 collapsedHandleBounds / expandedBoundsFromHandle 在展开 bounds 与手柄 bounds 间换算；桌宠窗口 bounds 由 petWindowBounds 从记住的 100% 位置推出，拖拽落点经 petPreferredFromWindow 还原后写回；穿透手柄窗口由 petHandleWindow.ts 用 petHandleBounds 算出限制在工作区内的 bounds
-// 形状：WindowKey 为 'chat' | 'overlay'；Bounds 为 { x, y, width, height }（DIP）
 // 对应文件：electron/main/index.ts / electron/main/displayIdentity.ts / electron/main/windowBehavior.ts / electron/main/homeDisplayCommit.ts / electron/main/dragActivity.ts（PERSIST_DEBOUNCE_MS）/ electron/main/windowPositions.test.ts / electron/main/windowPositionsCommitGuard.test.ts
 import { app, screen } from 'electron'
 import fs from 'fs'
