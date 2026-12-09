@@ -16,6 +16,8 @@ const OLLAMA_STALL_TIMEOUT_MS = 60000
 const OLLAMA_SYNC_TIMEOUT_MS = 300000
 const DEFAULT_MAX_TOKENS = 16000
 
+export const MODEL_OUTPUT_TRUNCATED = '模型回复超出输出上限，被截断'
+
 type DeepSeekExtras = { thinking: { type: 'disabled' } }
 
 const KEY_FIELD: Record<KeyProvider, { key: 'anthropicApiKey' | 'openaiApiKey' | 'deepseekApiKey'; fromEnv: 'anthropicApiKeyFromEnv' | 'openaiApiKeyFromEnv' | 'deepseekApiKeyFromEnv'; label: string }> = {
@@ -416,6 +418,7 @@ export class ModelProvider {
       { ...this.buildOpenAIBody(kind, messages, options), stream: false },
       { signal: options.signal }
     )
+    if (completion.choices[0]?.finish_reason === 'length') throw new Error(MODEL_OUTPUT_TRUNCATED)
     return completion.choices[0]?.message?.content ?? ''
   }
 
@@ -696,6 +699,7 @@ export class ModelProvider {
       })),
     }, this.config.type === 'custom' ? { signal: options.signal, timeout: OLLAMA_SYNC_TIMEOUT_MS } : { signal: options.signal })
 
+    if (message.stop_reason === 'max_tokens') throw new Error(MODEL_OUTPUT_TRUNCATED)
     return message.content
       .filter((block): block is Anthropic.TextBlock => block.type === 'text')
       .map(block => block.text)
@@ -951,6 +955,7 @@ export class ModelProvider {
     if (!response.ok) { throw new Error(`OpenAI API error: ${await ModelProvider.describeErrorResponse(response)}`) }
 
     const json = await response.json()
+    if (json.choices?.[0]?.finish_reason === 'length') throw new Error(MODEL_OUTPUT_TRUNCATED)
     return stripThinkTags(json.choices?.[0]?.message?.content ?? '')
   }
 

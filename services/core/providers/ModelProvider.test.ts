@@ -28,7 +28,7 @@ vi.mock('openai', () => ({
 
 import type { TurnMessage } from './ModelProvider.js'
 
-const { createModelProviderForPreset, createSummaryModelProviderForPreset, createModelProvider, resolveApiKey, stripThinkTags } = await import('./ModelProvider.js')
+const { createModelProviderForPreset, createSummaryModelProviderForPreset, createModelProvider, resolveApiKey, stripThinkTags, MODEL_OUTPUT_TRUNCATED } = await import('./ModelProvider.js')
 const { wipeCredentialEnv } = await import('./envCredentials.js')
 
 function fakePreset(overrides: Partial<Preset> = {}): Preset {
@@ -303,6 +303,34 @@ describe('completeSync', () => {
     expect(url).toContain('/v1/chat/completions')
     const body = JSON.parse(options.body)
     expect(body.stream).toBe(false)
+  })
+
+  const finishPaths = {
+    openai: (reason: string) => {
+      openaiCreateMock.mockResolvedValue({ choices: [{ message: { content: '原文' }, finish_reason: reason }] })
+      return createModelProvider({ type: 'openai', modelName: 'gpt-4o-mini', openaiApiKey: 'key' })
+    },
+    anthropic: (reason: string) => {
+      anthropicCreateMock.mockResolvedValue({ content: [{ type: 'text', text: '原文' }], stop_reason: reason })
+      return createModelProvider({ type: 'anthropic', modelName: 'claude-3', anthropicApiKey: 'key' })
+    },
+    ollama: (reason: string) => {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ choices: [{ message: { content: '原文' }, finish_reason: reason }] }), { status: 200 })))
+      return createModelProvider({ type: 'ollama', ollamaModel: 'qwen3' })
+    },
+  }
+
+  it.each([
+    ['openai', 'length', true],
+    ['openai', 'stop', false],
+    ['anthropic', 'max_tokens', true],
+    ['anthropic', 'end_turn', false],
+    ['ollama', 'length', true],
+    ['ollama', 'stop', false],
+  ] as const)('%s 结束原因为 %s', async (path, reason, truncated) => {
+    const pending = finishPaths[path](reason).completeSync(context)
+    if (truncated) await expect(pending).rejects.toThrow(MODEL_OUTPUT_TRUNCATED)
+    else await expect(pending).resolves.toBe('原文')
   })
 })
 
